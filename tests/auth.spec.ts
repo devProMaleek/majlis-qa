@@ -23,7 +23,7 @@ test.afterEach(({ page }) => {
 async function login(page: Page, email: string) {
   await page.goto("/auth/sign-in");
   await page.getByRole("textbox", { name: "Email address" }).fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(localReviewPassword);
+  await page.getByLabel("Password", { exact: true }).fill(localReviewPassword());
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/staff$/);
 }

@@ -25,7 +25,7 @@ before(async () => {
     const supabase = client();
     const result = await supabase.auth.signInWithPassword({
       email,
-      password: localReviewPassword,
+      password: localReviewPassword(),
     });
     assert.ifError(result.error);
     signedIn[name] = supabase;
@@ -153,7 +153,7 @@ test("public RPC wrapper still rejects moderators and foreign admins", async () 
 test("public signup is disabled and forged access tokens are rejected", async () => {
   const signup = await client().auth.signUp({
     email: `uninvited-${crypto.randomUUID()}@example.test`,
-    password: localReviewPassword,
+    password: localReviewPassword(),
   });
   assert.ok(signup.error);
   assert.equal(signup.data.user, null);
@@ -168,7 +168,7 @@ test("Auth refresh issues a valid session and local sign-out revokes its refresh
   const auth = client();
   const login = await auth.auth.signInWithPassword({
     email: localReviewAccounts.outsider,
-    password: localReviewPassword,
+    password: localReviewPassword(),
   });
   assert.ifError(login.error);
   const refresh = await auth.auth.refreshSession();

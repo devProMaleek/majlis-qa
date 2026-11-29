@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { getOrCreateLocalReviewPassword } from "./local-review-credentials.mjs";
 
 const result = spawnSync(
   process.execPath,
@@ -26,6 +28,12 @@ for (const file of [".env.local", ".env.test.local"]) {
       `Refusing to replace the existing ${file}. Configure it manually.`,
     );
 }
+const previous = existsSync(".env.test.local")
+  ? parseEnv(readFileSync(".env.test.local", "utf8"))
+  : {};
+const reviewPassword = getOrCreateLocalReviewPassword(
+  previous.TEST_REVIEW_PASSWORD,
+);
 writeFileSync(
   ".env.local",
   `${marker}NEXT_PUBLIC_SUPABASE_URL=${url}\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${key}\n`,
@@ -33,9 +41,10 @@ writeFileSync(
 );
 writeFileSync(
   ".env.test.local",
-  `${marker}TEST_SUPABASE_URL=${url}\nTEST_SUPABASE_KEY=${key}\nTEST_SUPABASE_SECRET_KEY=${secret}\nTEST_DATABASE_URL=${values.DB_URL}\n`,
+  `${marker}TEST_SUPABASE_URL=${url}\nTEST_SUPABASE_KEY=${key}\nTEST_SUPABASE_SECRET_KEY=${secret}\nTEST_DATABASE_URL=${values.DB_URL}\nTEST_REVIEW_PASSWORD=${JSON.stringify(reviewPassword)}\n`,
   { mode: 0o600 },
 );
+for (const file of [".env.local", ".env.test.local"]) chmodSync(file, 0o600);
 console.log(
-  "Wrote ignored local app/test environment files. No keys were printed.",
+  "Wrote ignored local app/test environment files. Local review credentials are stored only in .env.test.local. No credentials were printed.",
 );

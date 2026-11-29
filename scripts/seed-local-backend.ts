@@ -1,7 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { Client } from "pg";
+import { requireLocalReviewPassword } from "./local-review-credentials.mjs";
 
-export const localReviewPassword = "MajlisLocalReview2026!";
+export function localReviewPassword(): string {
+  return requireLocalReviewPassword(process.env.TEST_REVIEW_PASSWORD);
+}
 export const localReviewAccounts = {
   admin: "admin@majlis.example.test",
   moderator: "moderator@majlis.example.test",
@@ -48,6 +51,7 @@ export function localTestConfig() {
 
 export async function seedLocalBackend() {
   const config = localTestConfig();
+  const password = localReviewPassword();
   const admin = createClient(config.url, config.secret, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -58,12 +62,12 @@ export async function seedLocalBackend() {
     const existing = list.data.users.find((user) => user.email === email);
     const result = existing
       ? await admin.auth.admin.updateUserById(existing.id, {
-          password: localReviewPassword,
+          password,
           email_confirm: true,
         })
       : await admin.auth.admin.createUser({
           email,
-          password: localReviewPassword,
+          password,
           email_confirm: true,
         });
     if (result.error || !result.data.user)

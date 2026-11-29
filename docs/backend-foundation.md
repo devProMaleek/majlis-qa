@@ -33,7 +33,7 @@ Studio, Auth, PostgreSQL and the Data API run locally. Storage, Edge Functions, 
 
 ## Local review accounts
 
-These are invented accounts on the isolated local stack, not hosted users. Every account below uses the development-only password **`MajlisLocalReview2026!`**.
+These are invented accounts on the isolated local stack, not hosted users. `backend:env` generates a random development-only password and stores it as `TEST_REVIEW_PASSWORD` in the ignored `.env.test.local` file. Read that value locally in your editor to sign in to any account below. No password is checked into source or printed by the setup command.
 
 | Email | Expected access |
 | --- | --- |
@@ -43,7 +43,7 @@ These are invented accounts on the isolated local stack, not hosted users. Every
 | `unassigned@majlis.example.test` | Deen Communications moderator without an assignment; no private questions |
 | `outsider@majlis.example.test` | Auth account without membership; no organisation access |
 
-`backend:seed` creates or resets only these local review accounts and upserts their fixture records. It does not send invitation emails. Backend API tests also provision/reset these same fake accounts, so use them only for local review.
+`backend:seed` creates or resets only these local review accounts using `TEST_REVIEW_PASSWORD` and upserts their fixture records. It does not send invitation emails. Backend API tests also provision/reset these same fake accounts, so use them only for local review. There is no fallback password; a missing or invalid value stops seeding before account changes. Rerunning `backend:env` preserves the generated password. To rotate it deliberately, remove only the `TEST_REVIEW_PASSWORD` line from `.env.test.local`, rerun `backend:env`, then rerun `backend:seed`.
 
 ## Database and access model
 

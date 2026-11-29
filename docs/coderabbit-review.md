@@ -34,4 +34,4 @@ No database migration, hosted configuration or deployment was performed for this
 
 ## Separate scanner comment
 
-GitGuardian's separate PR comment flags the deliberately documented development-only password for the five fake local review accounts in the seed script. This is distinct from CodeRabbit's six findings and is not a hosted credential. The local-target guard is hardened by this follow-up; actual local elevated keys remain in ignored files. The scanner alert has not been dismissed, and Git history has not been rewritten.
+GitGuardian's separate PR comment flags the former development-only password for the five fake local review accounts in the seed script. This is distinct from CodeRabbit's six findings and is not a hosted credential. The later [GitGuardian follow-up](gitguardian-review.md) replaces that password with an ignored generated credential and records the remaining historical-incident classification. Actual local elevated keys remain in ignored files, and Git history has not been rewritten.
