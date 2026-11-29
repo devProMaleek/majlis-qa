@@ -2,7 +2,7 @@
 
 Next.js application shells based on the [approved Figma file](https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY), with a locally verified Supabase backend foundation.
 
-**Attendee and `/preview` screens still use invented sample content and do not accept questions or perform staff mutations.** `/auth/sign-in` and `/staff` now use real Supabase Auth, current database memberships and RLS. Preview navigation is not an account role switch. No hosted environment has been deployed.
+**Attendee and `/preview` screens still use invented sample content and do not accept questions or perform staff mutations.** `/auth/sign-in` and `/staff` now use real Supabase Auth, current database memberships and RLS. Preview navigation is not an account role switch. Vercel deploys `main` to production and every branch to a preview, all behind Vercel Authentication. The hosted Supabase project has not been set up or verified yet; see [deployment notes](docs/deployment.md).
 
 ## Run locally
 
@@ -66,7 +66,7 @@ The UI uses semantic CSS variables mapped to the Figma palette, Inter, 12px card
 
 ## Deployment and environment preparation
 
-See [backend setup and verification](docs/backend-foundation.md) and [deployment notes](docs/deployment.md). `.env.example` lists the two public application variables. Local test credentials are generated into ignored files. No remote environment was created or modified.
+See [backend setup and verification](docs/backend-foundation.md) and [deployment notes](docs/deployment.md). `.env.example` lists the two public application variables. Local test credentials are generated into ignored files. The [deployment notes](docs/deployment.md) record the current Vercel project, its protection and Supabase connection, and the hosted steps still outstanding. Merging to `main` deploys production automatically.
 
 The current implementation follows the [Next.js App Router documentation](https://nextjs.org/docs/app) and [shadcn Next.js setup](https://ui.shadcn.com/docs/installation/next). Versions are pinned by `package-lock.json`.
 
