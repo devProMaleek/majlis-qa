@@ -105,3 +105,42 @@ max_frequency = "1m"
 sign_in_sign_ups = 30
 token_refresh = 150
 email_sent = 2
+
+# Hosted staging project: the Vercel Marketplace resource majlis-qa-staging,
+# connected to Vercel preview builds only. Preview URLs change per branch, so
+# redirects use Vercel's preview wildcard for this project. Apply after review
+# with `supabase config push --remote=<project ref>`.
+[remotes.staging]
+project_id = "hdyayzefjyzquxthhbhn"
+
+[remotes.staging.api]
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+auto_expose_new_tables = false
+
+[remotes.staging.auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = [
+  "http://localhost:3000/staff",
+  "https://majlis-qa-*-devpromaleeks-projects.vercel.app/**",
+]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = false
+enable_anonymous_sign_ins = false
+minimum_password_length = 12
+
+[remotes.staging.auth.email]
+enabled = true
+double_confirm_changes = true
+enable_confirmations = true
+secure_password_change = true
+max_frequency = "1m"
+
+[remotes.staging.auth.rate_limit]
+# Same capacity as local: the hosted access tests sign in repeatedly.
+sign_in_sign_ups = 100
+token_refresh = 150
+email_sent = 2
