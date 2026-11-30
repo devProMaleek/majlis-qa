@@ -2,7 +2,7 @@
 
 Next.js application shells based on the [approved Figma file](https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY), with a locally verified Supabase backend foundation.
 
-**Attendee and `/preview` screens still use invented sample content and do not accept questions or perform staff mutations.** `/auth/sign-in` and `/staff` now use real Supabase Auth, current database memberships and RLS. Preview navigation is not an account role switch. Vercel deploys `main` to production and every branch to a preview, all behind Vercel Authentication. The hosted Supabase project has not been set up or verified yet; see [deployment notes](docs/deployment.md).
+**Attendee and `/preview` screens still use invented sample content and do not accept questions or perform staff mutations.** `/auth/sign-in` and `/staff` now use real Supabase Auth, current database memberships and RLS. Preview navigation is not an account role switch. Vercel deploys `main` to production and every branch to a preview, all behind Vercel Authentication. The hosted Supabase database is migrated and its Auth settings are applied, but the first staff account and hosted access checks are still outstanding; see [deployment notes](docs/deployment.md).
 
 ## Run locally
 
