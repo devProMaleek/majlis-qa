@@ -69,3 +69,39 @@ enabled = false
 
 [analytics]
 enabled = false
+
+# Hosted production project: the Vercel Marketplace resource supabase-apricot-grass.
+# These values apply only to that project and are set explicitly rather than
+# inherited from the local settings above. Apply them after review with
+# `supabase config push --remote=<project ref>`.
+[remotes.production]
+project_id = "swhvutkycnxcpxhhyuty"
+
+[remotes.production.api]
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+auto_expose_new_tables = false
+
+[remotes.production.auth]
+site_url = "https://majlis-qa.vercel.app"
+additional_redirect_urls = ["https://majlis-qa.vercel.app/staff"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = false
+enable_anonymous_sign_ins = false
+minimum_password_length = 12
+
+[remotes.production.auth.email]
+enabled = true
+double_confirm_changes = true
+enable_confirmations = true
+secure_password_change = true
+max_frequency = "1m"
+
+[remotes.production.auth.rate_limit]
+# Supabase's hosted defaults, not the local test capacity above.
+sign_in_sign_ups = 30
+token_refresh = 150
+email_sent = 2
