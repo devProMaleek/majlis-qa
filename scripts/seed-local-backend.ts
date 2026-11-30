@@ -1,11 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { requireLocalReviewPassword } from "./local-review-credentials.mjs";
+import {
+  assertTestApiUrl,
+  resolveTestTarget,
+  testDatabaseConfig,
+} from "./test-target.mjs";
 
-export function localReviewPassword(): string {
+export function reviewPassword(): string {
   return requireLocalReviewPassword(process.env.TEST_REVIEW_PASSWORD);
 }
-export const localReviewAccounts = {
+// Invented review accounts. They exist only on the local stack and staging.
+export const reviewAccounts = {
   admin: "admin@majlis.example.test",
   moderator: "moderator@majlis.example.test",
   otherAdmin: "other-admin@majlis.example.test",
@@ -22,43 +28,37 @@ export const demo = {
   sessionB: "a4000000-0000-4000-8000-000000000003",
 };
 
-export function localTestConfig() {
+export function testBackendConfig() {
+  const target = resolveTestTarget();
+  const setup = target === "staging" ? "staging:env" : "backend:env";
   if (
-    process.env.TEST_SUPABASE_URL !== "http://127.0.0.1:54391" ||
+    !process.env.TEST_SUPABASE_URL ||
     !process.env.TEST_SUPABASE_KEY ||
     !process.env.TEST_SUPABASE_SECRET_KEY ||
     !process.env.TEST_DATABASE_URL
   )
     throw new Error(
-      "Local backend environment is missing. Run backend:env first.",
+      `The ${target} test environment is missing. Run ${setup} first.`,
     );
-  const dbUrl = new URL(process.env.TEST_DATABASE_URL);
-  if (
-    dbUrl.hostname !== "127.0.0.1" ||
-    dbUrl.port !== "54392" ||
-    dbUrl.pathname !== "/postgres" ||
-    dbUrl.searchParams.has("host") ||
-    dbUrl.searchParams.has("port")
-  )
-    throw new Error("Test tooling cannot target a hosted database.");
   return {
-    url: process.env.TEST_SUPABASE_URL,
+    target,
+    url: assertTestApiUrl(target, process.env.TEST_SUPABASE_URL),
     key: process.env.TEST_SUPABASE_KEY,
     secret: process.env.TEST_SUPABASE_SECRET_KEY,
-    databaseUrl: process.env.TEST_DATABASE_URL,
+    database: testDatabaseConfig(target, process.env.TEST_DATABASE_URL),
   };
 }
 
-export async function seedLocalBackend() {
-  const config = localTestConfig();
-  const password = localReviewPassword();
+export async function seedTestBackend() {
+  const config = testBackendConfig();
+  const password = reviewPassword();
   const admin = createClient(config.url, config.secret, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const list = await admin.auth.admin.listUsers({ perPage: 1000 });
-  if (list.error) throw new Error("Could not read local test accounts.");
+  if (list.error) throw new Error("Could not read the review accounts.");
   const users: Record<string, string> = {};
-  for (const [name, email] of Object.entries(localReviewAccounts)) {
+  for (const [name, email] of Object.entries(reviewAccounts)) {
     const existing = list.data.users.find((user) => user.email === email);
     const result = existing
       ? await admin.auth.admin.updateUserById(existing.id, {
@@ -71,10 +71,10 @@ export async function seedLocalBackend() {
           email_confirm: true,
         });
     if (result.error || !result.data.user)
-      throw new Error(`Could not provision local review account ${name}.`);
+      throw new Error(`Could not provision review account ${name}.`);
     users[name] = result.data.user.id;
   }
-  const db = new Client({ connectionString: config.databaseUrl });
+  const db = new Client(config.database);
   await db.connect();
   try {
     await db.query("begin");
@@ -136,15 +136,18 @@ export async function seedLocalBackend() {
 }
 
 if (process.argv[1]?.endsWith("seed-local-backend.ts")) {
-  seedLocalBackend()
+  const target = resolveTestTarget();
+  seedTestBackend()
     .then(() => {
       console.log(
-        "Provisioned five LOCAL-ONLY review accounts and sample records. See docs/backend-foundation.md for the accounts. No remote environment was changed.",
+        target === "staging"
+          ? "Provisioned five invented review accounts and sample records on the STAGING project only. Production was not touched. See docs/staging-tests.md."
+          : "Provisioned five LOCAL-ONLY review accounts and sample records. See docs/backend-foundation.md for the accounts. No remote environment was changed.",
       );
     })
-    .catch(() => {
+    .catch((error) => {
       console.error(
-        "Local account provisioning failed. Check the local stack and environment configuration.",
+        `Review account provisioning failed for the ${target} target: ${error instanceof Error ? error.message : "unknown error"}`,
       );
       process.exitCode = 1;
     });

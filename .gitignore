@@ -23,6 +23,8 @@
 # misc
 .DS_Store
 *.pem
+# Public Supabase root CA for verified staging test connections (docs/staging-tests.md).
+!/supabase/certs/supabase-root-2021-ca.pem
 
 # debug
 npm-debug.log*

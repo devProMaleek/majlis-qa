@@ -4,14 +4,14 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import {
   demo,
-  localReviewAccounts,
-  localReviewPassword,
-  localTestConfig,
-  seedLocalBackend,
+  reviewAccounts,
+  reviewPassword,
+  seedTestBackend,
+  testBackendConfig,
 } from "../../scripts/seed-local-backend";
 import type { Database } from "../../src/lib/supabase/database.types";
 
-const config = localTestConfig();
+const config = testBackendConfig();
 const client = () =>
   createClient<Database>(config.url, config.key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -20,12 +20,12 @@ const signedIn: Record<string, SupabaseClient<Database>> = {};
 let userIds: Record<string, string>;
 
 before(async () => {
-  userIds = await seedLocalBackend();
-  for (const [name, email] of Object.entries(localReviewAccounts)) {
+  userIds = await seedTestBackend();
+  for (const [name, email] of Object.entries(reviewAccounts)) {
     const supabase = client();
     const result = await supabase.auth.signInWithPassword({
       email,
-      password: localReviewPassword(),
+      password: reviewPassword(),
     });
     assert.ifError(result.error);
     signedIn[name] = supabase;
@@ -108,7 +108,7 @@ test("user-editable Auth metadata cannot grant organisation access", async () =>
   assert.deepEqual(questions.data, [{ body: "Local private question A" }]);
 });
 test("membership revocation takes effect with the existing access token", async () => {
-  const db = new Client({ connectionString: config.databaseUrl });
+  const db = new Client(config.database);
   await db.connect();
   try {
     await db.query(
@@ -153,7 +153,7 @@ test("public RPC wrapper still rejects moderators and foreign admins", async () 
 test("public signup is disabled and forged access tokens are rejected", async () => {
   const signup = await client().auth.signUp({
     email: `uninvited-${crypto.randomUUID()}@example.test`,
-    password: localReviewPassword(),
+    password: reviewPassword(),
   });
   assert.ok(signup.error);
   assert.equal(signup.data.user, null);
@@ -167,8 +167,8 @@ test("public signup is disabled and forged access tokens are rejected", async ()
 test("Auth refresh issues a valid session and local sign-out revokes its refresh token", async () => {
   const auth = client();
   const login = await auth.auth.signInWithPassword({
-    email: localReviewAccounts.outsider,
-    password: localReviewPassword(),
+    email: reviewAccounts.outsider,
+    password: reviewPassword(),
   });
   assert.ifError(login.error);
   const refresh = await auth.auth.refreshSession();

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import {
-  localReviewAccounts,
-  localReviewPassword,
+  reviewAccounts,
+  reviewPassword,
 } from "../scripts/seed-local-backend";
 
 test.skip(
@@ -23,7 +23,7 @@ test.afterEach(({ page }) => {
 async function login(page: Page, email: string) {
   await page.goto("/auth/sign-in");
   await page.getByRole("textbox", { name: "Email address" }).fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(localReviewPassword());
+  await page.getByLabel("Password", { exact: true }).fill(reviewPassword());
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/staff$/);
 }
@@ -58,7 +58,7 @@ test("wrong credentials display a generic error without exposing staff data", as
   await page.goto("/auth/sign-in");
   await page
     .getByRole("textbox", { name: "Email address" })
-    .fill(localReviewAccounts.admin);
+    .fill(reviewAccounts.admin);
   await page.getByLabel("Password", { exact: true }).fill("WrongPassword2026!");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
@@ -72,7 +72,7 @@ test("wrong credentials display a generic error without exposing staff data", as
 test("admin sign-in persists on reload, scopes membership and signs out", async ({
   page,
 }) => {
-  await login(page, localReviewAccounts.admin);
+  await login(page, reviewAccounts.admin);
   await expect(
     page.getByRole("heading", { name: "Deen Communications", exact: true }),
   ).toBeVisible();
@@ -100,7 +100,7 @@ test("admin sign-in persists on reload, scopes membership and signs out", async 
 test("moderator workspace contains only its actual assigned session", async ({
   page,
 }) => {
-  await login(page, localReviewAccounts.moderator);
+  await login(page, reviewAccounts.moderator);
   await expect(
     page.getByRole("heading", { name: "Understanding Our Deen", exact: true }),
   ).toBeVisible();
@@ -118,7 +118,7 @@ test("moderator workspace contains only its actual assigned session", async ({
 test("authenticated accounts without membership receive no organisation access", async ({
   page,
 }) => {
-  await login(page, localReviewAccounts.outsider);
+  await login(page, reviewAccounts.outsider);
   await expect(
     page.getByText("No organisation access", { exact: true }),
   ).toBeVisible();
@@ -151,7 +151,7 @@ test("proxy refreshes an expired stored session and preserves new cookies", asyn
   page,
   context,
 }) => {
-  await login(page, localReviewAccounts.admin);
+  await login(page, reviewAccounts.admin);
   const cookies = (await context.cookies())
     .filter((cookie) => cookie.name.includes("auth-token"))
     .sort((a, b) => a.name.localeCompare(b.name));
