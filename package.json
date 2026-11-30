@@ -21,6 +21,7 @@
     "backend:seed": "node --env-file=.env.test.local --import tsx scripts/seed-local-backend.ts",
     "test:unit": "node --experimental-test-module-mocks --import tsx --test tests/unit/*.test.ts",
     "test:backend": "node --env-file=.env.test.local --import tsx --test --test-concurrency=1 tests/backend/*.test.ts",
+    "staging:env": "node scripts/staging-env.mjs",
     "backend:seed:staging": "node --env-file=.env.staging.local --import tsx scripts/seed-local-backend.ts",
     "test:backend:staging": "node --env-file=.env.staging.local --import tsx --test --test-concurrency=1 tests/backend/*.test.ts"
   },
