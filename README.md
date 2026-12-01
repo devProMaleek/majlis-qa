@@ -41,6 +41,8 @@ npm run test:e2e
 
 The browser suite runs the production build on port 3100. Build before running it. It checks four Chromium viewport sizes (1440, 768, 390 and 320px), the original shells and real staff sign-in/session behaviour. Backend tests require the isolated local Supabase stack, generated test environment and review seed. Screenshots/traces are written to ignored `test-results/`; the HTML report is in ignored `playwright-report/`.
 
+The same backend suite can run against the hosted staging Supabase project with `npm run staging:env` once, then `npm run test:backend:staging`; see [backend tests against hosted staging](docs/staging-tests.md). It never targets production.
+
 Database/API isolation and concurrent activation tests now pass locally. Automated accessibility and viewport checks do not replace real-device, Safari/Firefox or assistive-technology testing. Full anonymous idempotency, offline/recovery and load tests remain future work.
 
 ## Structure

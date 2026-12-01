@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localTestConfig } from "../../scripts/seed-local-backend";
-import { localDatabaseUrl } from "../backend/helpers";
+import { testBackendConfig } from "../../scripts/seed-local-backend";
+import { testDatabase } from "../backend/helpers";
 
 test("local database guards reject connection-target query overrides", (t) => {
   const names = [
+    "TEST_TARGET",
     "TEST_DATABASE_URL",
     "TEST_SUPABASE_URL",
     "TEST_SUPABASE_KEY",
@@ -17,6 +18,7 @@ test("local database guards reject connection-target query overrides", (t) => {
       else process.env[name] = value;
     }
   });
+  delete process.env.TEST_TARGET;
   process.env.TEST_SUPABASE_URL = "http://127.0.0.1:54391";
   process.env.TEST_SUPABASE_KEY = "unit-test-public-key";
   process.env.TEST_SUPABASE_SECRET_KEY = "unit-test-provisioning-key";
@@ -30,15 +32,16 @@ test("local database guards reject connection-target query overrides", (t) => {
     "?host=127.0.0.1&host=remote.example.test",
     "?host=",
     "?port=",
+    "?hostaddr=203.0.113.10",
   ]) {
     process.env.TEST_DATABASE_URL = local + suffix;
-    assert.throws(() => localTestConfig(), /hosted database/);
-    assert.throws(() => localDatabaseUrl(), /restricted/);
+    assert.throws(() => testBackendConfig(), /connection target/);
+    assert.throws(() => testDatabase(), /connection target/);
   }
 
   for (const value of [local, local + "?application_name=majlis-tests"]) {
     process.env.TEST_DATABASE_URL = value;
-    assert.equal(localTestConfig().databaseUrl, value);
-    assert.equal(localDatabaseUrl(), value);
+    assert.equal(testBackendConfig().database.connectionString, value);
+    assert.equal(testDatabase().connectionString, value);
   }
 });

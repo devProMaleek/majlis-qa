@@ -1,4 +1,8 @@
 import { Client } from "pg";
+import {
+  resolveTestTarget,
+  testDatabaseConfig,
+} from "../../scripts/test-target.mjs";
 
 export const ids = {
   adminA: "10000000-0000-4000-8000-000000000001",
@@ -14,29 +18,14 @@ export const ids = {
   sessionB: "40000000-0000-4000-8000-000000000003",
 };
 
-export function localDatabaseUrl() {
-  const value = process.env.TEST_DATABASE_URL;
-  if (!value)
-    throw new Error(
-      "Set TEST_DATABASE_URL for the isolated local Supabase database.",
-    );
-  const url = new URL(value);
-  if (
-    url.hostname !== "127.0.0.1" ||
-    url.port !== "54392" ||
-    url.pathname !== "/postgres" ||
-    url.searchParams.has("host") ||
-    url.searchParams.has("port")
-  ) {
-    throw new Error(
-      "Backend tests are restricted to 127.0.0.1:54392/postgres.",
-    );
-  }
-  return value;
+// Local by default; staging only when TEST_TARGET=staging and the URL is the
+// staging project's session pooler. See scripts/test-target.mjs.
+export function testDatabase() {
+  return testDatabaseConfig(resolveTestTarget(), process.env.TEST_DATABASE_URL);
 }
 
 export async function connect() {
-  const client = new Client({ connectionString: localDatabaseUrl() });
+  const client = new Client(testDatabase());
   await client.connect();
   return client;
 }

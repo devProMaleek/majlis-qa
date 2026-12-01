@@ -6,7 +6,7 @@ import {
   getOrCreateLocalReviewPassword,
   requireLocalReviewPassword,
 } from "../../scripts/local-review-credentials.mjs";
-import { localReviewPassword } from "../../scripts/seed-local-backend";
+import { reviewPassword } from "../../scripts/seed-local-backend";
 
 test("local review setup generates distinct strong passwords without a default", () => {
   const first = getOrCreateLocalReviewPassword(undefined);
@@ -42,8 +42,8 @@ test("seeding and sign-in helpers require the environment password without an im
     else process.env.TEST_REVIEW_PASSWORD = previous;
   });
   delete process.env.TEST_REVIEW_PASSWORD;
-  assert.throws(() => localReviewPassword(), /TEST_REVIEW_PASSWORD/);
+  assert.throws(() => reviewPassword(), /TEST_REVIEW_PASSWORD/);
   const value = randomBytes(32).toString("base64url");
   process.env.TEST_REVIEW_PASSWORD = value;
-  assert.equal(localReviewPassword(), value);
+  assert.equal(reviewPassword(), value);
 });
