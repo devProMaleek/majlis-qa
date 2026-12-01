@@ -13,11 +13,15 @@ const STAGING_API_URL = `https://${STAGING_PROJECT_REF}.supabase.co`;
 // transactions and role changes on one server connection.
 const STAGING_POOLER_HOST = /^aws-\d+-us-east-1\.pooler\.supabase\.com$/;
 const STAGING_POOLER_USER = `postgres.${STAGING_PROJECT_REF}`;
-const TARGET_OVERRIDES = ["host", "hostaddr", "port"];
+// pg lets query parameters replace these URL parts. On the shared pooler the
+// user name selects the project, so `user` changes the target too.
+const TARGET_OVERRIDES = ["host", "hostaddr", "port", "user"];
 // These would replace the TLS settings below, including certificate checks.
+// `sslnegotiation=direct` makes pg drop the configured CA for plain `ssl: true`.
 const TLS_OVERRIDES = [
   "ssl",
   "sslmode",
+  "sslnegotiation",
   "sslrootcert",
   "sslcert",
   "sslkey",

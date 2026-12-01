@@ -93,7 +93,13 @@ test("database guards always refuse the production project", () => {
 });
 
 test("staging URLs cannot override the target or the TLS settings", () => {
-  for (const suffix of ["?host=example.test", "?port=6543", "?hostaddr=203.0.113.10"])
+  for (const suffix of [
+    "?host=example.test",
+    "?port=6543",
+    "?hostaddr=203.0.113.10",
+    // On the shared pooler the user name picks the project.
+    "?user=postgres.abcdefghijklmnopqrst",
+  ])
     assert.throws(
       () => assertTestDatabaseUrl("staging", stagingPooler + suffix),
       /connection target/,
@@ -101,6 +107,7 @@ test("staging URLs cannot override the target or the TLS settings", () => {
   for (const suffix of [
     "?sslmode=disable",
     "?sslmode=no-verify",
+    "?sslnegotiation=direct",
     "?ssl=false",
     "?sslrootcert=/tmp/other.pem",
     "?uselibpqcompat=true",
