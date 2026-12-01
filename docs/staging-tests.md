@@ -40,9 +40,32 @@ npm run backend:seed:staging   # optional: provision the review accounts and sam
 npm run test:backend:staging
 ```
 
-A full run takes about 5 to 6 minutes from a high-latency connection, because each database test opens its own TLS connection to the pooler, and longer if the network is unstable. Network failures (`ECONNRESET`, `ENOTFOUND`, `EADDRNOTAVAIL`, "Connection terminated unexpectedly") are not test failures; rerun the affected file on a stable connection, for example `node --env-file=.env.staging.local --import tsx --test tests/backend/database.test.ts`.
+A full run takes about 5 to 6 minutes from a high-latency connection, because each database test opens its own TLS connection to the pooler, and longer if the network is unstable. Network failures (`ECONNRESET`, `ENOTFOUND`, `EADDRNOTAVAIL`, "Connection terminated unexpectedly") are not test failures. Check for leftover fixtures (below), then rerun the affected file on a stable connection, for example `node --env-file=.env.staging.local --import tsx --test tests/backend/database.test.ts`.
 
-The suite creates invented organisations, events, sessions, questions and `@majlis.example.test` / `@example.test` accounts on staging. Database tests roll their changes back; the API tests leave the five review accounts and their sample records in place for later runs. Staging is connected only to Vercel preview builds, so those accounts can also sign in on previews.
+The suite creates invented organisations, events, sessions, questions and `@majlis.example.test` / `@example.test` accounts on staging. The API tests leave the five review accounts and their sample records in place for later runs. Staging is connected only to Vercel preview builds, so those accounts can also sign in on previews.
+
+### Leftover database fixtures
+
+`tests/backend/database.test.ts` runs inside one transaction and rolls it back, so it leaves nothing behind even when the connection drops. `tests/backend/concurrency.test.ts` is different: its competing connections can only see committed rows, so it commits the fixtures and deletes them at the end through the same connection. If that connection fails after the commit, the fixtures stay on staging, and the next database or concurrency run fails on duplicate IDs; rolling back cannot remove them.
+
+After a network failure in the concurrency test, run this in the staging SQL Editor (Supabase dashboard → `majlis-qa-staging` → SQL Editor). Check that the project name is `majlis-qa-staging` first.
+
+```sql
+-- The fixed fixture IDs from tests/backend/helpers.ts, as the test's own cleanup removes them.
+-- Deleting the organisations also removes their events, sessions, memberships, assignments and questions.
+select count(*) as leftover_organisations from public.organisations
+where id in ('20000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002');
+
+delete from public.organisations
+where id in ('20000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002');
+delete from auth.users
+where id in (
+  '10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002',
+  '10000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000004'
+);
+```
+
+These IDs belong only to the database-test fixtures; the review accounts and organisations that the API tests and `backend:seed:staging` keep use other IDs.
 
 ## Results
 
