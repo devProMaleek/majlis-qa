@@ -42,6 +42,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# claude code (shared config in .claude/ is committed; personal overrides and worktrees are not)
+/.claude/settings.local.json
+/.claude/worktrees/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
