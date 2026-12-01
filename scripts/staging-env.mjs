@@ -113,12 +113,14 @@ async function main() {
     previous.TEST_REVIEW_PASSWORD,
   );
 
+  // writeFileSync applies `mode` only when it creates the file, so restrict an
+  // existing file before any new credentials are written into it.
+  if (existsSync(FILE)) chmodSync(FILE, 0o600);
   writeFileSync(
     FILE,
     `${MARKER}TEST_TARGET=staging\nTEST_SUPABASE_URL=${url}\nTEST_SUPABASE_KEY=${publishable}\nTEST_SUPABASE_SECRET_KEY=${secret}\nTEST_DATABASE_URL='${databaseUrl}'\nTEST_REVIEW_PASSWORD=${JSON.stringify(reviewPassword)}\n`,
     { mode: 0o600 },
   );
-  chmodSync(FILE, 0o600);
   console.log(
     `Wrote ${FILE} for the staging project ${STAGING_PROJECT_REF}. No credentials were printed.`,
   );
