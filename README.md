@@ -1,8 +1,12 @@
 # Majlis Q&A
 
-Next.js application shells based on the [approved Figma file](https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY), with a locally verified Supabase backend foundation.
+A question-submission platform for Islamic lectures, built with Next.js and Supabase. It is early in development: staff sign-in and the multi-tenant database with its access rules are real; the attendee, moderator and admin screens are still design previews. See [current status](docs/status.md) for what works, the environments, completed milestones and open follow-ups.
 
-**Attendee and `/preview` screens still use invented sample content and do not accept questions or perform staff mutations.** `/auth/sign-in` and `/staff` now use real Supabase Auth, current database memberships and RLS. Preview navigation is not an account role switch. Vercel deploys `main` to production and every branch to a preview, all behind Vercel Authentication. The hosted Supabase database is migrated, its Auth settings are applied, the first organisation admin can sign in, and the access controls are verified on a separate staging project that preview builds use; see [deployment notes](docs/deployment.md).
+**Attendee and `/preview` screens use invented sample content and do not accept questions or perform staff mutations.** The public event URL (`/e/dcl/kbc-2026`, and `/`, which redirects to it) serves a non-functional preview, so do not publish a QR code for it. `/auth/sign-in` and `/staff` use real Supabase Auth, current database memberships and RLS. Preview navigation is not an account role switch.
+
+Vercel deploys `main` to production and every branch to a preview, all behind Vercel Authentication. The production Supabase database is migrated, its Auth settings are applied and the first organisation admin can sign in. Preview builds use a separate staging Supabase project, where the access controls have been verified. See the [deployment notes](docs/deployment.md).
+
+The approved product requirements (PRD v1.0) are not yet in this repository; they will be added as `docs/PRD.md`.
 
 ## Run locally
 
@@ -25,7 +29,7 @@ Open http://localhost:3000. Design previews work without environment variables. 
 | `/auth/sign-in` | Validated email/password staff sign-in |
 | `/staff` | Protected organisation membership and assigned-session summary |
 
-Only the exact sample event/organisation resolves; other event links show the not-found screen. The route shape is suitable for a permanent event URL, but permanent slug allocation and QR generation are not implemented yet. The attendee active-session screen and admin draft screen are separate design scenarios, not a shared live event state.
+Only the exact sample event/organisation resolves; other event links show the not-found screen. The route shape is suitable for a permanent event URL, but real event lookup and QR generation are not implemented yet. The attendee active-session screen and admin draft screen are separate design scenarios, not a shared live event state.
 
 ## Checks
 
@@ -43,7 +47,14 @@ The browser suite runs the production build on port 3100. Build before running i
 
 The same backend suite can run against the hosted staging Supabase project with `npm run staging:env` once, then `npm run test:backend:staging`; see [backend tests against hosted staging](docs/staging-tests.md). It never targets production.
 
-Database/API isolation and concurrent activation tests now pass locally. Automated accessibility and viewport checks do not replace real-device, Safari/Firefox or assistive-technology testing. Full anonymous idempotency, offline/recovery and load tests remain future work.
+**CI:** `.github/workflows/ci.yml` runs on every pull request to `main`, in two jobs:
+
+1. Typecheck, lint, unit tests and a production build.
+2. The backend and browser suites against an isolated Supabase stack started inside the runner.
+
+CI uses no secrets and never reaches a hosted project. The staging suite stays manual. [Current status](docs/status.md#tests-and-ci) lists what CI does not cover yet.
+
+Automated accessibility and viewport checks do not replace real-device, Safari/Firefox or assistive-technology testing. Anonymous submission, idempotency, offline/recovery and load tests remain future work.
 
 ## Structure
 
@@ -58,20 +69,33 @@ src/lib/preview/          invented sample data and pure selectors
 src/lib/supabase/         typed SSR/browser clients and public configuration
 src/lib/auth/             verified staff data access and shared validation
 supabase/migrations/      tenant schema, grants, RLS and session state primitive
-scripts/                  guarded local setup and test-account provisioning
+supabase/config.toml      local stack config plus versioned production/staging settings
+supabase/certs/           public Supabase root CA for verified staging test connections
+scripts/                  guarded local/staging setup and test-account provisioning
 tests/                    unit, real backend, browser and accessibility checks
-docs/                     design audit, deployment notes and verification record
-.10x/                     architecture decision and milestone handoff
+.github/workflows/        pull-request CI
+docs/                     status, deployment, staging tests, design audit, audits and verification records
+.10x/                     historical ADRs, decisions and milestone records (Codex era)
+CLAUDE.md, AGENTS.md      agent instructions; AGENTS.md holds the shared delivery rules
 ```
 
-The UI uses semantic CSS variables mapped to the Figma palette, Inter, 12px card radii and reusable components. The user approved a 44px minimum control height in place of the Figma 100px specimens. Dark mode is intentionally deferred until it is designed. See [design audit](docs/design-audit.md) for node references, interaction gaps and accessibility adjustments.
+The UI uses semantic CSS variables mapped to the Figma palette, Inter, 12px card radii and reusable components. The user approved a 44px minimum control height in place of the Figma 100px specimens. Dark mode is intentionally deferred until it is designed.
+
+### Design references
+
+- **Figma file:** https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY
+- **Approved visuals:** the `FINAL` frames.
+- **UX specifications:** the `ARCHIVE` frames are historical journey specifications, not the approved appearance.
+- **Current screens:** these were built from ARCHIVE frames, and a rebuild to FINAL is pending.
+
+See the [design audit](docs/design-audit.md) for frame IDs, interaction gaps and accessibility adjustments.
 
 ## Deployment and environment preparation
 
-See [backend setup and verification](docs/backend-foundation.md) and [deployment notes](docs/deployment.md). `.env.example` lists the two public application variables. Local test credentials are generated into ignored files. The [deployment notes](docs/deployment.md) record the current Vercel project, its protection and Supabase connection, and the hosted steps still outstanding. Merging to `main` deploys production automatically.
+See [backend setup and verification](docs/backend-foundation.md) and [deployment notes](docs/deployment.md). `.env.example` lists the two public application variables, which are the only variables the app reads. Vercel currently also holds 16 unused integration variables, including elevated Supabase keys. The [deployment notes](docs/deployment.md#environment-variables) give the recommended removal, which has not been applied. Local test credentials are generated into ignored files. The [deployment notes](docs/deployment.md) record the current Vercel project, its protection and Supabase connection, and the hosted steps still outstanding. Merging to `main` deploys production automatically.
 
 The current implementation follows the [Next.js App Router documentation](https://nextjs.org/docs/app) and [shadcn Next.js setup](https://ui.shadcn.com/docs/installation/next). Versions are pinned by `package-lock.json`.
 
-## Next milestone
+## What comes next
 
-Review and test the backend foundation before committing. Next comes event administration: creation/editing, session management, controlled invitations/assignments and publishing/QR generation. Only enable attendee submissions after server-side validation, shared rate limits and idempotency are verified. Realtime and moderation mutations follow incrementally.
+Work is planned task by task against the approved PRD. Open follow-ups are listed in [current status](docs/status.md#follow-up-items). Only enable attendee submissions after server-side validation, shared rate limits and idempotency are verified; Realtime and moderation mutations follow incrementally.
