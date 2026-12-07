@@ -1,5 +1,7 @@
 # Majlis Q&A milestone status
 
+> **Historical record (23 November 2026).** This file describes the state at the end of the Codex-era backend milestone and is no longer updated. Several statements below are now out of date: hosted Vercel and Supabase environments exist, the work has been committed and merged, CI runs on pull requests, and the test counts have grown. See [`docs/status.md`](../docs/status.md) for the current state.
+
 Scope: responsive application shells and the locally verified backend foundation.
 
 ## History: application-shell milestone

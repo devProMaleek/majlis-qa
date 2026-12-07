@@ -3,7 +3,10 @@
 - Do not commit, push or open a PR until the user has reviewed the diff, tested the change and explicitly approved it.
 - Before handoff, run lint, typecheck, production build and applicable browser tests.
 - Use atomic Conventional Commits when committing is approved. Do not add Codex or Anthropic attribution.
-- Inspect the relevant Figma screens before implementing major screens and record missing interaction details in `docs/design-audit.md`.
+- Treat `docs/PRD.md` as the authoritative product requirements once it is added. PRD v1.0 is approved but not yet in the repository. Never reconstruct requirements from memory, audits or task summaries; report a missing requirement instead.
+- Inspect the relevant Figma screens (https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY) before implementing major screens, and record missing interaction details in `docs/design-audit.md`.
+  - `FINAL` frames are the approved visuals.
+  - `ARCHIVE` frames are historical UX specifications (journeys, states, edge cases), not the approved appearance.
 - Keep sample previews separate from real data. Never enable question submission or staff mutations before the required server-side controls and RLS are tested.
 
 <!-- BEGIN:nextjs-agent-rules -->

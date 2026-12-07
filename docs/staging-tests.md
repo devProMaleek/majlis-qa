@@ -1,6 +1,6 @@
 # Backend tests against hosted staging
 
-The backend suite (`tests/backend/`) runs against the isolated local stack by default. It can also run against the hosted **staging** Supabase project, `majlis-qa-staging` (project ref `hdyayzefjyzquxthhbhn`), to check grants, RLS, Auth and the session RPC through the real hosted Data API. Production is never a test target.
+The backend suite (`tests/backend/`) runs against the isolated local stack by default, both locally and in CI. CI never runs the staging target and holds no staging credentials. It can also run against the hosted **staging** Supabase project, `majlis-qa-staging` (project ref `hdyayzefjyzquxthhbhn`), to check grants, RLS, Auth and the session RPC through the real hosted Data API. Production is never a test target.
 
 ## What runs where
 
@@ -30,7 +30,7 @@ If Supabase rotates its CA, replace the file from a trusted source (the Supabase
 ## One-time setup
 
 1. Sign the Supabase CLI in: `npm run supabase -- login`.
-2. Reset the staging database password: Supabase dashboard → `majlis-qa-staging` → Database settings → Reset database password. The Vercel-provisioned password is stored only as sensitive Vercel variables and cannot be read back. Resetting it makes the `POSTGRES_*` preview variables in Vercel stale; the app does not read them.
+2. Reset the staging database password: Supabase dashboard → `majlis-qa-staging` → Database settings → Reset database password. Reset it rather than copying the Vercel-provisioned password out of Vercel. That password lives only in the integration-managed preview variables, which Vercel flags as readable secrets (see [deployment.md](deployment.md#environment-variables)). Resetting it makes the `POSTGRES_*` preview variables stale; the app does not read them.
 3. Run `npm run staging:env` in an interactive terminal. It reads the staging publishable and secret API keys through the CLI, asks for the **session pooler** connection string (dashboard → Connect → Session pooler, with the new password filled in and percent-encoded) without echoing it, and writes the ignored `.env.staging.local` with mode 600. It generates its own review-account password and keeps it on later runs. Nothing secret is printed.
 
 ## Running

@@ -29,3 +29,14 @@ Trust boundaries: untrusted browser/form/cookies, Next.js server, Supabase Auth/
 Apply migrations to an empty local project and test SQL grants/RLS, cross-organisation foreign keys, self-promotion denial, assignment revocation, private question reads and concurrent activation using real PostgreSQL connections. Test real Supabase sign-in, refresh, sign-out and unassigned accounts, then rerun the existing UI suite. Generate TypeScript database types from the migrated database.
 
 No production migration is authorised. Local test data is disposable and tests use fixed local-only identities. For a failed hosted rollout later, disable the affected app routes and restore/reconcile via a reviewed forward migration; do not drop tables with attendee data. Fresh local installs can be recreated only through the explicitly local reset command.
+
+## Later developments (recorded 5 December 2026)
+
+The access model, trust boundaries and alternatives above still apply. These statements have since changed:
+
+- **Hosted environments now exist.** On 29–30 November 2026, with the owner's authorisation, both migrations were applied to a production Supabase project and a separate staging project. Their Auth and Data API settings are versioned in `supabase/config.toml` under `[remotes.*]`. See `docs/deployment.md`.
+- **The first organisation admin** was created with reviewed privileged SQL, as this ADR prescribes.
+- **The backend suite also runs against staging** (`npm run test:backend:staging`, by hand). Production is never a test target (`docs/staging-tests.md`).
+- **CI runs the local backend suite** on pull requests to `main`, against an isolated Supabase stack inside the runner (`.github/workflows/ci.yml`).
+- **The FINAL frames are now the approved visuals.** The decision not to adopt them in this backend change stands as history; the rebuild is open follow-up F6 in `docs/status.md`.
+- **One application-runtime gap was found.** The production Vercel runtime holds unused elevated integration variables, contrary to this ADR's intent. The recommended removal is in `docs/deployment.md` and has not been applied.

@@ -1,0 +1,108 @@
+# Pull-request checks for Majlis Q&A.
+#
+# Automated tests only ever target the isolated local Supabase stack that this
+# workflow starts inside the runner. No repository secrets are used, so no
+# hosted credentials can reach a test, and scripts/test-target.mjs refuses the
+# production project in any case. The hosted staging suite
+# (npm run test:backend:staging) is run by hand; see docs/staging-tests.md.
+#
+# Third-party actions are pinned to full commit SHAs; the comment names the
+# release each SHA belongs to.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies from the lockfile
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Production build (no Supabase configuration)
+        run: npm run build
+
+  backend:
+    name: Backend and browser tests (local Supabase)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # The default target, stated explicitly: only the local stack below.
+      TEST_TARGET: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies from the lockfile
+        run: npm ci
+
+      # Starts this app's own Supabase project on its dedicated ports and
+      # applies the migrations. Studio and its metadata API are not needed.
+      - name: Start the isolated local Supabase stack
+        run: npm run backend:start -- --exclude studio,postgres-meta
+
+      # Writes the ignored .env.local and .env.test.local for the local stack
+      # only, with a generated review password. Nothing is printed.
+      - name: Generate local environment files
+        run: npm run backend:env
+
+      - name: Seed the local review accounts
+        run: npm run backend:seed
+
+      - name: Backend tests (real PostgreSQL, Auth and Data API)
+        run: npm run test:backend
+
+      - name: Production build against the local stack
+        run: npm run build
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: npm run test:e2e
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
