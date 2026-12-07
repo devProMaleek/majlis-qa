@@ -37,6 +37,6 @@ The access model, trust boundaries and alternatives above still apply. These sta
 - **Hosted environments now exist.** On 29–30 November 2026, with the owner's authorisation, both migrations were applied to a production Supabase project and a separate staging project. Their Auth and Data API settings are versioned in `supabase/config.toml` under `[remotes.*]`. See `docs/deployment.md`.
 - **The first organisation admin** was created with reviewed privileged SQL, as this ADR prescribes.
 - **The backend suite also runs against staging** (`npm run test:backend:staging`, by hand). Production is never a test target (`docs/staging-tests.md`).
-- **CI runs the local backend suite** on every pull request, against an isolated Supabase stack inside the runner (`.github/workflows/ci.yml`).
+- **CI runs the local backend suite** on pull requests to `main`, against an isolated Supabase stack inside the runner (`.github/workflows/ci.yml`).
 - **The FINAL frames are now the approved visuals.** The decision not to adopt them in this backend change stands as history; the rebuild is open follow-up F6 in `docs/status.md`.
 - **One application-runtime gap was found.** The production Vercel runtime holds unused elevated integration variables, contrary to this ADR's intent. The recommended removal is in `docs/deployment.md` and has not been applied.

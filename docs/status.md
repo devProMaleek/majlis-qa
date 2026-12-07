@@ -1,6 +1,6 @@
 # Current status
 
-Last updated 5 December 2026 (task M0-002). This page describes what exists today. Historical milestone records stay in `.10x/` and `docs/review.md`. For the full assessment behind these notes, see the M0-001 repository audit (`docs/m0-001-repository-audit.md`, added in PR #5).
+Last updated 5 December 2026 (task M0-002). This page describes what exists today. Historical milestone records stay in `.10x/` and `docs/review.md`. For the full assessment behind these notes, see the M0-001 repository audit in [PR #5](https://github.com/devProMaleek/majlis-qa/pull/5), which adds it as `docs/m0-001-repository-audit.md`. The risk IDs below (H1, M5 and so on) refer to that audit.
 
 ## Product requirements
 
@@ -12,7 +12,7 @@ PRD v1.0 has been approved by the product owner but **is not yet in this reposit
 | --- | --- |
 | Staff sign-in (`/auth/sign-in`), session refresh, sign-out | Real. Supabase Auth with email and password; public sign-up is off. |
 | Staff page (`/staff`) | Real, read-only. Shows the signed-in user's organisation memberships and assigned sessions through RLS. |
-| Database: organisations, memberships, events, lecture sessions, moderator assignments, questions | Real schema with grants and RLS on every table. Organisations, admins, events and sessions can only be created with privileged SQL today; there is no admin UI. |
+| Database: organisations, memberships, events, lecture sessions, moderator assignments, questions | Real schema with grants and RLS on every table. Organisations and organisation admins can only be created with privileged SQL. An organisation admin can create and edit events and lecture sessions through the Data API (grants and RLS allow it, and the backend tests cover it), but there is no admin UI for it. |
 | Opening and closing a lecture session | Database function only (`set_session_status`, admins only, one open session per event). No UI calls it. |
 | Attendee page (`/e/[organisationSlug]/[eventSlug]`) | **Non-functional preview.** Only the hardcoded sample `dcl/kbc-2026` resolves, the submit button is disabled and nothing is sent. `/` redirects to it. |
 | Moderator and admin screens (`/preview/moderator`, `/preview/admin`, `/preview/design-system`) | Previews with invented sample data and disabled actions. |
@@ -36,7 +36,7 @@ PRD v1.0 has been approved by the product owner but **is not yet in this reposit
 | 23 November | Backend foundation: schema, RLS, staff sign-in, local test harness (PR #1) | ADR 002, [backend-foundation.md](backend-foundation.md) |
 | 29 November | Vercel project and Deployment Protection; production Supabase migrated and its Auth/API settings applied | [deployment.md](deployment.md) |
 | 30 November | First organisation admin; staging Supabase project; backend suite passing against staging (PRs #3, #4) | [deployment.md](deployment.md), [staging-tests.md](staging-tests.md) |
-| 1 December | Claude Code project setup (PR #2); M0-001 repository audit (PR #5) | `CLAUDE.md`, `docs/m0-001-repository-audit.md` |
+| 1 December | Claude Code project setup (PR #2); M0-001 repository audit (PR #5, open) | `CLAUDE.md`; the audit in [PR #5](https://github.com/devProMaleek/majlis-qa/pull/5) |
 | 5 December | M0-002: CI workflow, `cross-spawn` lockfile update, documentation alignment | This page |
 
 ## Tests and CI

@@ -7,7 +7,7 @@
 ## Where context lives
 
 - `docs/status.md`: current state, environments, tests and CI, design references and open follow-ups. Read it before starting new work.
-- Product requirements: the approved PRD v1.0 is not in the repository yet. When it is added as `docs/PRD.md`, it becomes the authoritative product specification. Never reconstruct requirements from memory, the audit or task summaries.
+- Product requirements: `docs/PRD.md`, once added (see the rule in `AGENTS.md`).
 - `docs/deployment.md`: hosted Vercel and Supabase state, environment variables and outstanding hosted steps. `docs/staging-tests.md`: running the backend suite against staging.
 - `docs/backend-foundation.md`: local Supabase setup, review accounts, access matrix.
 - `docs/design-audit.md`: Figma frame references and recorded interaction gaps.
@@ -15,11 +15,7 @@
 
 ## Design references
 
-Figma file key for the Figma MCP: `Hy3mVWRxNcOPgTglY5yMyY` (https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY).
-
-- **Approved visuals:** the `FINAL` frames.
-- **UX specifications:** the `ARCHIVE` frames are historical journey specifications (states, flows, edge cases), not the approved appearance.
-- **Current screens:** these follow ARCHIVE frames, and a rebuild to FINAL is pending.
+Figma file key for the Figma MCP: `Hy3mVWRxNcOPgTglY5yMyY`. The FINAL/ARCHIVE rule is in `AGENTS.md`. Frame IDs are in `docs/design-audit.md`. The current screens follow ARCHIVE frames, and a rebuild to FINAL is pending.
 
 ## Checks before handoff
 
