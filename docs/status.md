@@ -13,9 +13,9 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 | Staff sign-in (`/auth/sign-in`), session refresh, sign-out | Real. Supabase Auth with email and password; public sign-up is off. |
 | Staff page (`/staff`) | Real, read-only. Shows the signed-in user's organisation memberships and assigned sessions through RLS. |
 | Database: organisations, memberships, events, lecture sessions, moderator assignments, questions | Real schema with grants and RLS on every table. Organisations and organisation admins can only be created with privileged SQL. An organisation admin can create and edit events and lecture sessions through the Data API (grants and RLS allow it, and the backend tests cover it), but there is no admin UI for it. |
-| Opening and closing a lecture session | Database function only (`set_session_status`, for organisation admins and the lecture's assigned moderators, one open session per event). Each change is recorded in `session_activity`. No UI calls it. Moderator access and the audit trail are not yet applied to staging or production. |
-| Question submission | Database functions only (`submit_question`, `attendee_event_state`, `resolve_short_code`): rate limited, with safe retries. No page calls them, and they are not yet applied to staging or production. |
-| Moderation actions | Database function only (`transition_question`), with an audit trail in `question_activity` and private Realtime signals for the lecture's staff. Realtime checks that access when a client joins and when its access token refreshes, so a moderator removed from a lecture can receive its content-free signals for up to an hour. No UI calls it, and it is not yet applied to staging or production. |
+| Opening and closing a lecture session | Database function only (`set_session_status`, for organisation admins and the lecture's assigned moderators, one open session per event). Each change is recorded in `session_activity`. No UI calls it. Moderator access and the audit trail are applied to staging (14 December) but not yet to production. |
+| Question submission | Database functions only (`submit_question`, `attendee_event_state`, `resolve_short_code`): rate limited, with safe retries. No page calls them. They are applied to staging (14 December) but not yet to production. |
+| Moderation actions | Database function only (`transition_question`), with an audit trail in `question_activity` and private Realtime signals for the lecture's staff. Realtime checks that access when a client joins and when its access token refreshes, so a moderator removed from a lecture can receive its content-free signals for up to an hour. No UI calls it. It is applied to staging (14 December) but not yet to production. |
 | Attendee page (`/e/[organisationSlug]/[eventSlug]`) | **Non-functional preview.** Only the hardcoded sample `dcl/kbc-2026` resolves, the submit button is disabled and nothing is sent. `/` redirects to it. |
 | Moderator and admin screens (`/preview/moderator`, `/preview/admin`, `/preview/design-system`) | Previews with invented sample data and disabled actions. |
 | Staff invitations, publishing, QR codes | Not implemented. |
@@ -27,8 +27,8 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 | Environment | What it is | Data |
 | --- | --- | --- |
 | Local | This app's isolated Supabase stack (`majlis-qa-foundation`, ports 54391–54394), started with `npm run backend:start`. See [backend-foundation.md](backend-foundation.md). | Generated review accounts and invented records |
-| Staging | Supabase project `majlis-qa-staging` (us-east-1, Free plan). Used by Vercel preview deployments and by `npm run test:backend:staging`. See [staging-tests.md](staging-tests.md). | Invented test data only |
-| Production | Vercel project `majlis-qa` (https://majlis-qa.vercel.app, deployed from `main`, behind Vercel Authentication) and Supabase project `supabase-apricot-grass` (us-east-1, Free plan). See [deployment.md](deployment.md). | One organisation (Deen Communications, `dcl`) and its first admin; no events, sessions or questions |
+| Staging | Supabase project `majlis-qa-staging` (us-east-1, Free plan). Used by Vercel preview deployments and by `npm run test:backend:staging`. Has all seven migrations (14 December). See [staging-tests.md](staging-tests.md). | Invented test data only |
+| Production | Vercel project `majlis-qa` (https://majlis-qa.vercel.app, deployed from `main`, behind Vercel Authentication) and Supabase project `supabase-apricot-grass` (us-east-1, Free plan). Has the first two of seven migrations. Supabase listed it as paused on 14 December. See [deployment.md](deployment.md). | One organisation (Deen Communications, `dcl`) and its first admin; no events, sessions or questions |
 
 ## Completed milestones
 
@@ -41,6 +41,7 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 | 1 December | Claude Code project setup (PR #2); M0-001 repository audit (PR #5, open) | `CLAUDE.md`; the audit in [PR #5](https://github.com/devProMaleek/majlis-qa/pull/5) |
 | 5 December | M0-002: CI workflow, `cross-spawn` lockfile update, documentation alignment | This page |
 | 14 December | PRD v1.0 added to the repository; implementation compared with it | [PRD.md](PRD.md), [prd-gap-analysis.md](prd-gap-analysis.md) |
+| 14 December | Question submission and moderation backend (PRs #7, #8); their five migrations applied to staging | [backend-foundation.md](backend-foundation.md), [deployment.md](deployment.md) |
 
 ## Tests and CI
 
@@ -88,7 +89,7 @@ The items below are the main gaps against the PRD and the M0-001 audit. The [PRD
 | F5 | Resolve the development-only `minimatch` advisories (GHSA-cf2h-pxjq-68xw high, GHSA-c859-jr93-m5j4 moderate, GHSA-3924-r96c-gp9w low). Partly caused by this repository's own `overrides` entry pinning `@ts-morph/common`'s `minimatch` to 11.0.1 | Production dependencies have no findings |
 | F6 | Rebuild the attendee, moderator and admin screens to the FINAL frames | Audit risk H1. Includes the desktop sidebar (PRD 12.5) and the PRD's error colour (PRD 12.1) |
 | F7 | Custom SMTP for invitations and password recovery; review CAPTCHA and admin MFA | Audit risk H4, finding D7 |
-| F8 | Decide the hosting region and the Supabase and Vercel plans for the live event | Audit risks M1, H5. The pilot is in Lagos, and both Supabase projects are in us-east-1. Production runs on Supabase Free and Vercel Hobby |
+| F8 | Decide the hosting region and the Supabase and Vercel plans for the live event | Audit risks M1, H5. The pilot is in Lagos, and both Supabase projects are in us-east-1. Production runs on Supabase Free and Vercel Hobby. Supabase pauses Free projects after about a week without activity: on 14 December 2026 both projects were paused, and only staging has been restored. A project paused during the event stops the app until someone restores it |
 | F9 | Build the missing PRD milestones M2 to M5: staff management with invitations, event publishing and archiving, anonymous submission with rate limits and safe retries, moderation transitions with an audit trail, Realtime, QR codes | Audit section 10; PRD sections 8 and 16 |
 | F10 | Add WebKit/Safari to the browser tests, plus monitoring, a load test and a live-event runbook | Audit risks M7, H5. The product owner expects over 1,000 attendees per lecture (14 December 2026) |
 | F11 | Resolve three conflicts with the PRD: let assigned moderators open and close their sessions (FR-SES-005, FR-SES-006, section 11); raise the question minimum to 10 characters (FR-QST-007); check WCAG 2.2 AA rules in the accessibility tests (section 13.5) | The first two need database migrations. See the [gap analysis](prd-gap-analysis.md) |
