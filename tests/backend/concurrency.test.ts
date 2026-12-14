@@ -123,9 +123,12 @@ test("two devices behind one address cannot both take its last slot", async (t) 
     );
     let secondSettled = false;
     secondResult = send(second, devices[1], "Shared address question 2");
-    void secondResult.finally(() => {
+    // Mark settlement on both outcomes, so a rejection is not left unhandled
+    // here; the awaited assertion below still sees it.
+    const markSecond = () => {
       secondSettled = true;
-    });
+    };
+    secondResult.then(markSecond, markSecond);
     await new Promise((resolve) => setTimeout(resolve, 300));
     // The second device must wait for the first rather than count stale attempts.
     assert.equal(secondSettled, false);
@@ -187,9 +190,12 @@ test("a question sent while its lecture is closing waits and is refused", async 
         "Sent while the lecture closes",
       ])
       .then(({ rows }) => rows[0].r.result as string);
-    void sent.finally(() => {
+    // Mark settlement on both outcomes, so a rejection is not left unhandled
+    // here; the awaited assertion below still sees it.
+    const markSent = () => {
       settled = true;
-    });
+    };
+    sent.then(markSent, markSent);
     await waitUntilBlocked(owner, senderPid);
     assert.equal(settled, false);
     await closer.query("commit");
