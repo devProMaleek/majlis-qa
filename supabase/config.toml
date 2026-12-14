@@ -26,7 +26,7 @@ enabled = false
 port = 54399
 
 [realtime]
-enabled = false
+enabled = true
 
 [studio]
 enabled = true

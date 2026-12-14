@@ -234,4 +234,105 @@ describe("question moderation", () => {
     );
     assert.deepEqual(rows, [{ to_status: "selected" }]);
   });
+
+  it("questions are in no Realtime publication, so row changes are never broadcast", async () => {
+    const { rows } = await db.query(
+      "select pubname from pg_publication_tables where schemaname='public' and tablename='questions'",
+    );
+    assert.deepEqual(rows, []);
+  });
+
+  it("each question change sends one private signal to its lecture's topic, without its text", async () => {
+    const id = await questionId("Private SQL question A");
+    await asUser(db, ids.moderatorA);
+    await db.query(transitionSql, [id, 0, "selected"]);
+    await db.query("reset role");
+    await db.query("delete from public.questions where id=$1", [id]);
+    const { rows } = await db.query(
+      "select topic, event, extension, private, payload from realtime.messages where payload->>'question_id'=$1 order by inserted_at, payload->>'revision'",
+      [id],
+    );
+    // The fixture's insert, the transition and the delete.
+    assert.deepEqual(
+      rows.map((row) => ({
+        topic: row.topic,
+        event: row.event,
+        extension: row.extension,
+        private: row.private,
+        keys: Object.keys(row.payload).sort(),
+        revision: row.payload.revision,
+      })),
+      [0, 1, 1].map((revision) => ({
+        topic: `questions:${ids.sessionA}`,
+        event: "changed",
+        extension: "broadcast",
+        private: true,
+        keys: ["id", "question_id", "revision"],
+        revision,
+      })),
+    );
+    const leaked = await db.query(
+      "select count(*)::int as n from realtime.messages where payload::text like '%Private SQL question%'",
+    );
+    assert.equal(leaked.rows[0].n, 0);
+  });
+
+  it("only staff who can access a lecture can read its signal topic, and nobody can send on it", async () => {
+    async function canRead(userId: string | null, topic: string) {
+      await asUser(db, userId);
+      await db.query("select set_config('realtime.topic',$1,true)", [topic]);
+      const { rows } = await db.query(
+        "select count(*)::int as n from realtime.messages where topic=$1",
+        [topic],
+      );
+      await db.query("reset role");
+      return rows[0].n > 0;
+    }
+    const topicA = `questions:${ids.sessionA}`;
+    const topicA2 = `questions:${ids.sessionA2}`;
+    const topicB = `questions:${ids.sessionB}`;
+    for (const [userId, topic, expected] of [
+      [ids.moderatorA, topicA, true],
+      [ids.adminA, topicA, true],
+      [ids.adminA, topicA2, true],
+      [ids.moderatorA, topicA2, false],
+      [ids.outsider, topicA, false],
+      [ids.adminB, topicA, false],
+      [ids.adminA, topicB, false],
+      [null, topicA, false],
+    ] as const)
+      assert.equal(await canRead(userId, topic), expected, `${userId} on ${topic}`);
+
+    // Setting an allowed topic does not open other topics' rows.
+    await asUser(db, ids.moderatorA);
+    await db.query("select set_config('realtime.topic',$1,true)", [topicA]);
+    const other = await db.query(
+      "select count(*)::int as n from realtime.messages where topic=$1",
+      [topicA2],
+    );
+    assert.equal(other.rows[0].n, 0);
+    // Malformed topics are refused, not errors, even when messages exist.
+    const malformed = [
+      `questions:${ids.sessionA}\n`,
+      "questions:not-a-uuid",
+      `session:${ids.sessionA}`,
+      `questions:${ids.sessionA}:extra`,
+    ];
+    await db.query("reset role");
+    for (const topic of malformed)
+      await db.query(
+        "select realtime.send('{}'::jsonb,'changed',$1,true)",
+        [topic],
+      );
+    for (const topic of malformed)
+      assert.equal(await canRead(ids.moderatorA, topic), false, topic);
+    await asUser(db, ids.moderatorA);
+    await db.query("select set_config('realtime.topic',$1,true)", [topicA]);
+    await expectSqlError(
+      db,
+      "insert into realtime.messages (topic, extension, event, payload, private) values ($1,'broadcast','changed','{}'::jsonb,true)",
+      [topicA],
+      "42501",
+    );
+  });
 });

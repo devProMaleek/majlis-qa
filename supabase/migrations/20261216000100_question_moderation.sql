@@ -73,3 +73,59 @@ revoke all on function private.transition_question(uuid, integer, public.questio
 revoke all on function public.transition_question(uuid, integer, public.question_status) from public, anon, authenticated;
 grant execute on function private.transition_question(uuid, integer, public.question_status) to authenticated;
 grant execute on function public.transition_question(uuid, integer, public.question_status) to authenticated;
+
+-- Moderator screens use Realtime only as a signal to reload from the database.
+-- Questions are deliberately not in a Realtime publication: Realtime sends row
+-- changes to every subscriber, even ones RLS refuses (with an empty record),
+-- and does not apply RLS to deletes. Instead each change sends a private
+-- broadcast on the topic `questions:<session id>`, carrying only the
+-- question's ID and revision. Only staff who can access the lecture can join
+-- that topic; nobody can send on it.
+create function private.signal_question_change()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  changed public.questions;
+begin
+  if tg_op = 'DELETE' then changed := old; else changed := new; end if;
+  -- realtime.send turns its own failures into warnings, so a signal can never
+  -- block a question from being stored or moderated.
+  perform realtime.send(
+    jsonb_build_object('question_id', changed.id, 'revision', changed.revision),
+    'changed',
+    'questions:' || changed.session_id::text,
+    true
+  );
+  return null;
+end;
+$$;
+
+revoke all on function private.signal_question_change() from public, anon, authenticated;
+
+create trigger signal_question_change
+after insert or update or delete on public.questions
+for each row execute function private.signal_question_change();
+
+-- True only for a well-formed `questions:<session id>` topic whose lecture the
+-- caller can access as an organisation admin or assigned moderator.
+create function private.can_read_question_signals(signal_topic text)
+returns boolean language sql stable security invoker set search_path = '' as $$
+  -- CASE guarantees the format check runs before the uuid cast.
+  select case
+    when signal_topic ~ '^questions:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then private.can_access_session(substr(signal_topic, 11)::uuid)
+    else false
+  end;
+$$;
+
+revoke all on function private.can_read_question_signals(text) from public, anon, authenticated;
+grant execute on function private.can_read_question_signals(text) to authenticated;
+
+-- Realtime checks this policy when a client joins a private channel. There is
+-- deliberately no insert policy, so clients cannot send on these topics.
+create policy staff_read_question_signals on realtime.messages
+for select to authenticated
+using (
+  extension = 'broadcast'
+  and topic = (select realtime.topic())
+  and private.can_read_question_signals((select realtime.topic()))
+);
