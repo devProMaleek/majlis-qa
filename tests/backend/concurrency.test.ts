@@ -153,6 +153,64 @@ test("two devices behind one address cannot both take its last slot", async (t) 
   }
 });
 
+test("a question sent while its lecture is closing waits and is refused", async (t) => {
+  const owner = await connect();
+  t.after(() => owner.end());
+  const closer = await connect();
+  t.after(() => closer.end());
+  const sender = await connect();
+  t.after(() => sender.end());
+  const device = randomUUID();
+  let sent: Promise<string> | undefined;
+  try {
+    await owner.query("begin");
+    await fixture(owner);
+    await owner.query("commit");
+    // The close holds the session row until it commits.
+    await closer.query("begin");
+    await asUser(closer, ids.adminA);
+    await closer.query("select public.set_session_status($1,0,'closed')", [
+      ids.sessionA,
+    ]);
+    const senderPid: number = (
+      await sender.query("select pg_backend_pid() as pid")
+    ).rows[0].pid;
+    await sender.query("begin");
+    await sender.query("set local statement_timeout='5s'");
+    await asUser(sender, null);
+    let settled = false;
+    sent = sender
+      .query("select public.submit_question($1,$2,$3,$4) as r", [
+        ids.sessionA,
+        randomUUID(),
+        device,
+        "Sent while the lecture closes",
+      ])
+      .then(({ rows }) => rows[0].r.result as string);
+    void sent.finally(() => {
+      settled = true;
+    });
+    await waitUntilBlocked(owner, senderPid);
+    assert.equal(settled, false);
+    await closer.query("commit");
+    assert.equal(await sent, "session_closed");
+    await sender.query("commit");
+    const stored = await owner.query(
+      "select count(*)::int as n from public.questions where body='Sent while the lecture closes'",
+    );
+    assert.equal(stored.rows[0].n, 0);
+  } finally {
+    await closer.query("rollback").catch(() => {});
+    await sent?.catch(() => {});
+    await sender.query("rollback").catch(() => {});
+    await removeFixture(owner);
+    await owner.query(
+      "delete from private.submission_attempts a using private.submission_limits l where a.key_hash = sha256(l.hash_salt || convert_to($1,'UTF8'))",
+      [device],
+    );
+  }
+});
+
 test("two staff moving the same question at once: one wins, the other gets 40001", async (t) => {
   const owner = await connect();
   t.after(() => owner.end());

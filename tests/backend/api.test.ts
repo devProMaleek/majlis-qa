@@ -130,25 +130,66 @@ test("membership revocation takes effect with the existing access token", async 
     await db.end();
   }
 });
-test("public RPC wrapper still rejects moderators and foreign admins", async () => {
-  const moderator = await signedIn.moderator.rpc("set_session_status", {
+test("public RPC wrapper still rejects unassigned moderators and foreign admins", async () => {
+  const unassigned = await signedIn.unassigned.rpc("set_session_status", {
     target_session_id: demo.sessionA,
     expected_revision: 0,
     desired_status: "closed",
   });
-  assert.equal(moderator.error?.code, "42501");
+  assert.equal(unassigned.error?.code, "42501");
   const foreign = await signedIn.admin.rpc("set_session_status", {
     target_session_id: demo.sessionB,
     expected_revision: 0,
     desired_status: "open",
   });
   assert.equal(foreign.error?.code, "42501");
+  // Other tests reopen session A, so read its current revision first.
+  const current = await signedIn.admin
+    .from("lecture_sessions")
+    .select("revision")
+    .eq("id", demo.sessionA)
+    .single();
+  assert.ifError(current.error);
   const admin = await signedIn.admin.rpc("set_session_status", {
     target_session_id: demo.sessionA,
-    expected_revision: 0,
+    expected_revision: current.data.revision,
     desired_status: "open",
   });
   assert.ifError(admin.error);
+});
+test("the moderator review account can close and reopen its session", async () => {
+  const before = await signedIn.moderator
+    .from("lecture_sessions")
+    .select("status, revision")
+    .eq("id", demo.sessionA)
+    .single();
+  assert.ifError(before.error);
+  assert.equal(before.data.status, "open");
+  try {
+    const closed = await signedIn.moderator.rpc("set_session_status", {
+      target_session_id: demo.sessionA,
+      expected_revision: before.data.revision,
+      desired_status: "closed",
+    });
+    assert.ifError(closed.error);
+    assert.equal(closed.data.status, "closed");
+    const reopened = await signedIn.moderator.rpc("set_session_status", {
+      target_session_id: demo.sessionA,
+      expected_revision: closed.data.revision,
+      desired_status: "open",
+    });
+    assert.ifError(reopened.error);
+    assert.equal(reopened.data.status, "open");
+  } finally {
+    // Leave the seeded session open even if an assertion failed.
+    const db = new Client(config.database);
+    await db.connect();
+    await db.query(
+      "update public.lecture_sessions set status='open' where id=$1 and status<>'open'",
+      [demo.sessionA],
+    );
+    await db.end();
+  }
 });
 test("public signup is disabled and forged access tokens are rejected", async () => {
   const signup = await client().auth.signUp({

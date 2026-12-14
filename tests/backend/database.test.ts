@@ -350,7 +350,7 @@ describe("PostgreSQL tenant boundaries and grants", () => {
       "23505",
     );
   });
-  it("allows checked admin transitions and rejects stale/foreign/moderator transitions", async () => {
+  it("allows checked admin transitions and rejects stale/foreign/unassigned transitions", async () => {
     await asUser(db, ids.adminA);
     await expectSqlError(
       db,
@@ -376,10 +376,102 @@ describe("PostgreSQL tenant boundaries and grants", () => {
       [ids.sessionB],
       "42501",
     );
+    // moderatorA is assigned to session A only.
     await asUser(db, ids.moderatorA);
     await expectSqlError(
       db,
-      "select public.set_session_status($1,1,'open')",
+      "select public.set_session_status($1,1,'closed')",
+      [ids.sessionA2],
+      "42501",
+    );
+  });
+});
+
+describe("moderator session control", () => {
+  let db: Client;
+  beforeEach(async () => {
+    db = await connect();
+    await db.query("begin");
+    await fixture(db);
+  });
+  afterEach(async () => {
+    await db.query("rollback");
+    await db.end();
+  });
+
+  async function setStatus(
+    userId: string,
+    sessionId: string,
+    revision: number,
+    status: string,
+  ) {
+    await asUser(db, userId);
+    const { rows } = await db.query(
+      "select * from public.set_session_status($1,$2,$3)",
+      [sessionId, revision, status],
+    );
+    await db.query("reset role");
+    return { status: rows[0].status, revision: rows[0].revision };
+  }
+
+  it("an assigned moderator can open and close their session", async () => {
+    assert.deepEqual(await setStatus(ids.moderatorA, ids.sessionA, 0, "closed"), {
+      status: "closed",
+      revision: 1,
+    });
+    assert.deepEqual(await setStatus(ids.moderatorA, ids.sessionA, 1, "open"), {
+      status: "open",
+      revision: 2,
+    });
+  });
+
+  it("an assigned moderator cannot change a session they are not assigned to", async () => {
+    await asUser(db, ids.moderatorA);
+    for (const status of ["open", "closed"])
+      await expectSqlError(
+        db,
+        "select public.set_session_status($1,0,$2)",
+        [ids.sessionA2, status],
+        "42501",
+      );
+  });
+
+  it("opening a second session fails with the open lecture's title in the detail", async () => {
+    await asUser(db, ids.adminA);
+    await db.query("savepoint second_open");
+    const error = await db
+      .query("select public.set_session_status($1,0,'open')", [ids.sessionA2])
+      .then(
+        () => null,
+        (caught: { code?: string; detail?: string }) => caught,
+      );
+    await db.query("rollback to savepoint second_open");
+    assert.equal(error?.code, "23505");
+    assert.equal(error?.detail, "SQL Session A");
+  });
+
+  it("can_moderate_session is true for assigned moderators and admins, false for outsiders, other organisations and unknown ids", async () => {
+    for (const [userId, sessionId, expected] of [
+      [ids.moderatorA, ids.sessionA, true],
+      [ids.adminA, ids.sessionA, true],
+      [ids.adminA, ids.sessionA2, true],
+      [ids.moderatorA, ids.sessionA2, false],
+      [ids.outsider, ids.sessionA, false],
+      [ids.adminB, ids.sessionA, false],
+      [ids.adminA, ids.sessionB, false],
+      [ids.adminA, "40000000-0000-4000-8000-000000000099", false],
+    ] as const) {
+      await asUser(db, userId);
+      const { rows } = await db.query(
+        "select public.can_moderate_session($1) as allowed",
+        [sessionId],
+      );
+      assert.equal(rows[0].allowed, expected, `${userId} on ${sessionId}`);
+    }
+    await asUser(db, null);
+    await expectSqlError(
+      db,
+      "select public.can_moderate_session($1)",
       [ids.sessionA],
       "42501",
     );

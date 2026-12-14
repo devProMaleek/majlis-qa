@@ -299,6 +299,10 @@ export type Database = {
         Args: { event_slug: string; organisation_slug: string };
         Returns: Json;
       };
+      can_moderate_session: {
+        Args: { target_session_id: string };
+        Returns: boolean;
+      };
       resolve_short_code: { Args: { code: string }; Returns: Json };
       set_session_status: {
         Args: {
