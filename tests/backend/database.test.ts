@@ -476,4 +476,49 @@ describe("moderator session control", () => {
       "42501",
     );
   });
+
+  it("the open lecture's title is withheld from a caller who cannot read that lecture", async () => {
+    // moderatorA moves from lecture A to A2 and the event is unpublished, so
+    // lecture A is no longer readable to them.
+    await db.query("update public.events set published_at=null where id=$1", [
+      ids.eventA,
+    ]);
+    await db.query(
+      "delete from public.moderator_assignments where session_id=$1 and user_id=$2",
+      [ids.sessionA, ids.moderatorA],
+    );
+    await db.query(
+      "insert into public.moderator_assignments (organisation_id,session_id,user_id) values ($1,$2,$3)",
+      [ids.orgA, ids.sessionA2, ids.moderatorA],
+    );
+    async function conflict(userId: string) {
+      await asUser(db, userId);
+      await db.query("savepoint conflict");
+      const error = await db
+        .query("select public.set_session_status($1,0,'open')", [ids.sessionA2])
+        .then(
+          () => null,
+          (caught: { code?: string; detail?: string }) => caught,
+        );
+      await db.query("rollback to savepoint conflict");
+      await db.query("reset role");
+      return { code: error?.code, detail: error?.detail };
+    }
+    assert.deepEqual(await conflict(ids.moderatorA), {
+      code: "23505",
+      detail: undefined,
+    });
+    assert.deepEqual(await conflict(ids.adminA), {
+      code: "23505",
+      detail: "SQL Session A",
+    });
+    // An open lecture of a published event is public, so its title is shown.
+    await db.query("update public.events set published_at=now() where id=$1", [
+      ids.eventA,
+    ]);
+    assert.deepEqual(await conflict(ids.moderatorA), {
+      code: "23505",
+      detail: "SQL Session A",
+    });
+  });
 });
