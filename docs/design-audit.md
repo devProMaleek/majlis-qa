@@ -2,7 +2,36 @@
 
 Source: https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY
 
+## Approved design references (recorded 5 December 2026)
+
+The file's own handoff note (frame `13:32`, "START HERE / Polished Design System v2 and Codex Notes") says the `FINAL` frames supersede the appearance of the `ARCHIVE` frames, which document earlier wireframes.
+
+- **`FINAL` frames are the approved visual direction:**
+
+  | Surface | Frame |
+  | --- | --- |
+  | Attendee, mobile / desktop (submit) | `12:65` / `12:103` |
+  | Moderator, desktop / mobile (live queue) | `12:136` / `12:194` |
+  | Admin, desktop / mobile (overview) | `12:235` / `12:298` |
+  | Staff sidebar | `12:32` |
+
+- **`ARCHIVE` frames are historical UX specifications:** journeys, states and edge cases, not the approved appearance. Examples:
+  - `1:58` attendee success and recovery
+  - `5:21` attendee errors
+  - `5:34` reading mode
+  - `5:54` selected and offline
+  - `5:64` event creation
+  - `5:79` sessions
+  - `5:90` team and invitations
+  - `5:103` QR and publish
+  - `5:113` mobile create and invite
+- **The screens currently in the app were built from ARCHIVE frames.** They are listed below, and they have not been rebuilt to the FINAL frames. That rebuild is follow-up F6 in [status.md](status.md); this record does not change any screen.
+
+## Original inspection (23 November 2026)
+
 Inspected 23 November 2026 using Figma metadata, high-fidelity design context, screenshots and variable definitions before implementing each screen.
+
+These are all `ARCHIVE` frames.
 
 | Surface | Figma nodes |
 | --- | --- |

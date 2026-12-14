@@ -17,7 +17,7 @@ npm run dev
 
 `backend:start` targets only this app's `majlis-qa-foundation` local project. It applies migrations on first startup. `db:migrate` applies any later pending migrations. The first start downloads the Supabase images. The CLI stores its own state in ignored `work/supabase-cli` inside this app, without creating a Supabase home directory elsewhere.
 
-`backend:env` writes ignored `.env.local` and `.env.test.local` files and prints no keys. It accepts only the isolated local URL and refuses to replace hand-written environment files. The app receives only its public URL and publishable key; the elevated key exists solely in the local test file for provisioning fake accounts. Test/seed tooling rejects non-loopback URLs and any database other than `127.0.0.1:54392/postgres`.
+`backend:env` writes ignored `.env.local` and `.env.test.local` files and prints no keys. It accepts only the isolated local URL and refuses to replace hand-written environment files. The app receives only its public URL and publishable key; the elevated key exists solely in the local test file for provisioning fake accounts. By default, test/seed tooling accepts only this local stack (`http://127.0.0.1:54391` and `127.0.0.1:54392/postgres`). With `TEST_TARGET=staging` it accepts only the hosted staging project's API and session pooler, and it always refuses the production project; see [staging-tests.md](staging-tests.md).
 
 | Service | Local address |
 | --- | --- |
@@ -91,7 +91,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Verified on Node.js 24.20.0:
+CI runs the same commands on every pull request to `main` (`.github/workflows/ci.yml`). The record below is the original verification of this milestone; current suites and counts are in [status.md](status.md#tests-and-ci).
+
+Verified on Node.js 24.20.0 on 23 November 2026:
 
 - Lint, TypeScript and production build passed.
 - **5 unit tests** passed for form validation, public-key checks and cookie configuration.

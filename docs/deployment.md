@@ -4,7 +4,7 @@
 
 Use Node.js 24. The Supabase schema, Auth flow and access controls have been verified on the isolated local project described in [backend-foundation.md](backend-foundation.md). The app uses only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. It does not require a service-role/secret key in application runtime.
 
-Local `.env.local` and `.env.test.local` files are ignored. The test file contains the local elevated provisioning key and database connection string; it must never be deployed or copied to another environment. Local fixture account passwords are intentionally public and the tooling refuses a non-local target.
+Local `.env.local` and `.env.test.local` files are ignored. The test file contains the local elevated provisioning key and database connection string; it must never be deployed or copied to another environment. The review-account password is generated into that ignored file and never committed. The test tooling accepts only the local stack, or staging when `TEST_TARGET=staging` is set explicitly, and always refuses production.
 
 The Next.js app is the repository root. The npm lockfile pins the toolchain, including Supabase CLI 3.x. Commands with a local target, such as `start`, `migration up` and `gen types`, act on the local stack by default. Commands with no local target, such as `functions deploy`, `secrets set` and `config push`, act on whichever hosted project the repository is linked to; it is not linked today. Check a command's target before running it.
 
@@ -15,7 +15,8 @@ Recorded on 29 November 2026 from the Vercel API and CLI.
 - **Vercel project:** `majlis-qa`, imported from this GitHub repository on 29 November 2026. It uses the Next.js preset, the repository root as the app root and the default build and output settings. `main` is the production branch; every other branch gets a preview deployment.
 - **Node.js:** builds run on Node.js 24 because `package.json` pins `engines.node` to `24.x`. The project's own default is 26.x; the pin overrides it.
 - **Production:** https://majlis-qa.vercel.app, first deployed from `main` on 29 November 2026. Merging to `main` deploys production automatically.
-- **Deployment Protection:** Vercel Authentication is set to All Deployments. Production, preview and generated deployment URLs all redirect to a Vercel login; only signed-in members of the owning Vercel account can open them.
+- **Deployment Protection:** Vercel Authentication is set to All Deployments. Production, preview and generated deployment URLs all redirect to a Vercel login; only signed-in members of the owning Vercel account can open them. **This is incompatible with anonymous attendees.** Before the attendee page goes live, production must become reachable without a Vercel login while previews stay protected, or the public page must be served another way. Vercel's Standard Protection "protects all domains except production domains" but keeps generated deployment URLs restricted, so the QR code must use a production domain. This decision is open (`docs/status.md`, F2).
+- **Public event URL:** https://majlis-qa.vercel.app/e/dcl/kbc-2026, and `/`, which redirects to it, serve the **non-functional sample preview**. The submit button is disabled and nothing is saved. Do not publish or print a QR code for this URL, and do not describe the attendee journey as operational, until real event lookup and submission replace the preview (`docs/status.md`, F3).
 - **Supabase:** a Vercel Marketplace Supabase resource (`supabase-apricot-grass`, Free plan), created by the import flow, is connected to production only. It injects 18 variables. The app reads only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The others, including `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET` and the `POSTGRES_*` connection values, are unused by application code but still present in the production runtime, because the integration connects its variables as one set.
 - **Previews:** receive the staging project's Supabase variables (see **Staging Supabase** below), so staff sign-in on a preview uses staging and never production data. Preview deployments built before the production resource was limited to production keep the variables they were built with. Do not rely on the 30-day retention window to remove them: Vercel keeps some deployments past it, including the latest preview of a branch with an open pull request and any deployment with an alias, and deleted deployments stay restorable during a recovery period. Delete old previews that must not keep production values.
 - **Supabase database:** the hosted project (PostgreSQL 17, us-east-1) has both migrations, applied on 29 November 2026 with `supabase db push --remote`, and its migration history matches the repository. Row-level security is on for all six `public` tables, and table grants match the migrations: `anon` can read only organisations, events and lecture sessions. The Supabase security advisors report no issues; three performance notes flag tables with more than one permissive `SELECT` policy for `authenticated`, which this access model expects.
@@ -23,18 +24,74 @@ Recorded on 29 November 2026 from the Vercel API and CLI.
 - **Staff access:** on 30 November 2026 the first organisation, Deen Communications (slug `dcl`), and its initial `organisation_admin` membership were created for a confirmed Auth user added in the Supabase dashboard. That admin signed in on production, and `/staff` showed the membership. No events, sessions or other staff exist yet.
 - **Staging Supabase:** `majlis-qa-staging` (Free plan, us-east-1, PostgreSQL 17) was created on 30 November 2026 as a second Vercel Marketplace resource and connected to preview builds only; production and local development do not use it. Both migrations were applied with `supabase db push --remote=<staging ref>` and its migration history matches the repository. The `[remotes.staging]` settings were applied with `config push`, and `config diff` reports no differences for the declared settings. They match production except for three test-friendly values: the site URL is http://localhost:3000, redirects allow http://localhost:3000/staff and this project's Vercel preview URLs (`https://majlis-qa-*-devpromaleeks-projects.vercel.app/**`), and the sign-in limit is 100 for repeated test runs. Staging holds only invented test data.
 
+## Environment variables
+
+### What the application reads
+
+The application reads exactly two variables, both in `src/lib/supabase/config.ts`. `.env.example` lists the same two.
+
+| Variable | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | The Supabase project URL. HTTPS is required for hosted projects. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | A publishable key (or a local legacy anon JWT). The config validator rejects elevated key formats. |
+
+The test and seed tooling also reads `TEST_TARGET`, `TEST_SUPABASE_URL`, `TEST_SUPABASE_KEY`, `TEST_SUPABASE_SECRET_KEY`, `TEST_DATABASE_URL` and `TEST_REVIEW_PASSWORD`. These come only from the ignored `.env.test.local` and `.env.staging.local` files. They must never be set on Vercel.
+
+### What Vercel holds today
+
+Recorded on 5 December 2026 from the Vercel API (names and metadata only; no values were read):
+
+- **Production and Preview each hold the same 18 variables**, all marked as managed by a Marketplace store (`contentHint: integration-store-secret`):
+  - Production gets them from `supabase-apricot-grass`.
+  - Preview gets them from `majlis-qa-staging`.
+- **The app reads 2 of the 18:** `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- **The 16 it does not read:**
+  - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+  - `POSTGRES_DATABASE`
+  - `POSTGRES_HOST`
+  - `POSTGRES_PASSWORD`
+  - `POSTGRES_POOLER_HOST`
+  - `POSTGRES_PRISMA_URL`
+  - `POSTGRES_URL`
+  - `POSTGRES_URL_NON_POOLING`
+  - `POSTGRES_USER`
+  - `SUPABASE_ANON_KEY`
+  - `SUPABASE_JWT_SECRET`
+  - `SUPABASE_PROJECT_REF`
+  - `SUPABASE_PUBLISHABLE_KEY`
+  - `SUPABASE_SECRET_KEY`
+  - `SUPABASE_SERVICE_ROLE_KEY`
+  - `SUPABASE_URL`
+- **Vercel flags some of them as `readable-secret`:**
+  - In Production: `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` and `POSTGRES_PRISMA_URL`.
+  - In Preview: those three plus `SUPABASE_JWT_SECRET`, `POSTGRES_PASSWORD`, `POSTGRES_URL` and `POSTGRES_URL_NON_POOLING`.
+
+The elevated values in that list could bypass RLS or forge tokens if any server-side flaw ever exposed the runtime environment: `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_JWT_SECRET` and the `POSTGRES_*` connection values.
+
+### Recommended removal (not applied; needs separate approval)
+
+The variables are managed by the Marketplace stores, so they cannot be removed one at a time; the store connection has to change. For **Production**:
+
+1. **Keep the two public values first.** In the Supabase dashboard for the production project (`supabase-apricot-grass`), copy the project URL and the publishable key. Both are public values.
+2. **Disconnect the store from Production.** In Vercel → Storage → `supabase-apricot-grass` → Projects → `majlis-qa`, remove the **Production** environment from the connection. This removes all 18 store variables from Production. Do not delete the store or the Supabase project.
+3. **Add the two public variables back by hand.** In Vercel → `majlis-qa` → Settings → Environment Variables, add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for **Production** only.
+4. **Redeploy production.** Variable changes reach only new deployments, so redeploy (an authorised production deployment). Then check that the new deployment lists only those two variables and that staff sign-in still works.
+5. **Retire old production deployments.** Earlier production deployments, including instant-rollback targets, keep the old variables until they are deleted.
+
+Apply the same change to **Preview** with the staging project's two public values. Staging holds only invented data, so this is lower priority, but its secret key and JWT secret can still administer the staging project.
+
 ## Hosted setup still outstanding
 
 The hosted database is migrated, its Auth and Data API settings are applied, the first organisation admin can sign in, and the access controls have been verified against the staging project, which has the same migrations and declared settings. Do not invite other staff, publish events or collect real attendee questions until the remaining steps below, and the product features they depend on, are done.
 
 1. **Done.** Preview deployments use the separate staging project, and production's Supabase variables reach production builds only, so preview branches stay away from production data.
 2. **Done.** The migrations were applied straight to the production project rather than to staging first, because it held no data and production is behind Vercel Authentication. The hosted database runs PostgreSQL 17, matching the local configuration. The Data API exposes only `public`, so `private` stays unexposed, and new tables are not exposed automatically, while the explicit migration grants stay in place. Re-run `supabase config diff --remote=<project ref>` to check for drift.
-3. **Partly done.** Production receives the public Supabase URL and publishable key from the Marketplace resource, together with the unused elevated variables. To keep only the two public values, disconnect the resource from the project and add those two variables directly. Variable changes reach only new deployments, so the current production deployment keeps the elevated values until an authorised production redeploy replaces it; verify the new deployment's variables afterwards. Older deployment URLs keep their original values too, so delete or expire them as well. Never put a secret/service-role key in a `NEXT_PUBLIC_*` variable. The config validator rejects elevated key formats.
+3. **Partly done.** Production receives the public Supabase URL and publishable key from the Marketplace resource, together with 16 unused variables, including elevated ones. The exact removal steps are in [Environment variables](#environment-variables): disconnect the resource from Production and add the two public variables directly. Variable changes reach only new deployments, so the current production deployment keeps the elevated values until an authorised production redeploy replaces it; verify the new deployment's variables afterwards. Older deployment URLs keep their original values too, so delete or expire them as well. Never put a secret/service-role key in a `NEXT_PUBLIC_*` variable. The config validator rejects elevated key formats.
 4. **Partly done.** The email provider is on, public registration and anonymous sign-in are off, email confirmation and refresh token rotation are on, and the site and redirect URLs are exact HTTPS values. Sign-in attempts are limited to Supabase's hosted default of 30 per interval, not the local test capacity of 100. Re-apply these with `npm run supabase -- config push --remote=<project ref>` after changing `[remotes.production]`. Still to review: SMTP (the built-in sender delivers only to members of the Supabase organisation, so invitations and password recovery need a custom SMTP provider), password policy beyond the 12-character minimum, abuse protection such as CAPTCHA, and `auth.rate_limit.email_sent`, which `config push` does not manage.
 5. **Done.** On 30 November 2026 the first confirmed Auth user was created in the Supabase dashboard, with no public sign-up involved. Reviewed privileged SQL, run as one atomic block, checked that the user was confirmed and not anonymous, then created the organisation and its initial `organisation_admin` membership. The user's ID and email are deliberately not recorded in this public repository. Merely creating an Auth user grants no staff access. Do not use user-editable metadata for roles. Invitation and password-recovery UI are separate upcoming work.
 6. **Done on staging.** On 30 November 2026 the backend suite ran against the staging project through its hosted Data API and its session pooler, with TLS verified against Supabase's root CA (`npm run test:backend:staging`). Every one of the 30 tests passed against staging: anonymous reads of private tables fail, two organisations stay isolated, assigned and unassigned moderators see only what they should, membership and assignment revocation take effect with existing tokens, the session RPC rejects moderators and foreign admins, public sign-up is off and forged tokens are rejected. The first full run passed 29 of 30; the concurrency test hit a connection reset and then passed in three later runs. Later full runs failed only on local network errors (connection resets, an unavailable local address, DNS lookup failures), never on an assertion. Production is never a test target; it shares the migrations and declared settings, which `config diff` checks.
 7. **Done.** The Vercel project uses the Next.js preset, the repository root, Node.js 24 and the default build/output detection. Build with `npm run build`; run with `npm run start` for a local production server. Next.js and the existing `next.config.ts` supply the required platform configuration.
-8. **Partly done.** All deployments are protected. Still confirm HTTPS, refreshed cookies and no-store headers on private auth/staff responses in the deployed environment, and keep them out of CDN/shared caches.
+8. **Partly done.** All deployments are protected, which currently also blocks attendees (see Deployment Protection above). Still confirm HTTPS, refreshed cookies and no-store headers on private auth/staff responses in the deployed environment, and keep them out of CDN/shared caches.
 
 Use a current Vercel CLI (`npm i -g vercel@latest`). Commits, pushes, PRs and deployments still need explicit authorisation. Because production deploys from `main`, merging a PR is also a production deployment.
 
