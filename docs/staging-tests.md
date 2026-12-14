@@ -42,7 +42,7 @@ npm run test:backend:staging
 
 A full run takes about 5 to 6 minutes from a high-latency connection, because each database test opens its own TLS connection to the pooler, and longer if the network is unstable. Network failures (`ECONNRESET`, `ENOTFOUND`, `EADDRNOTAVAIL`, "Connection terminated unexpectedly") are not test failures. Check for leftover fixtures (below), then rerun the affected file on a stable connection, for example `node --env-file=.env.staging.local --import tsx --test tests/backend/database.test.ts`.
 
-The suite creates invented organisations, events, sessions, questions and `@majlis.example.test` / `@example.test` accounts on staging. The API tests leave the five review accounts and their sample records in place for later runs. Staging is connected only to Vercel preview builds, so those accounts can also sign in on previews.
+The suite creates invented organisations, events, sessions, questions and `@majlis.example.test` / `@example.test` accounts on staging. The API tests leave the five review accounts and their sample records in place for later runs. They also join private Realtime channels, and the moderator test briefly closes the review session `a4000000-0000-4000-8000-000000000001` and reopens it. If a run stops in between, that session stays closed and later API tests fail; reopen it as the database owner with `update public.lecture_sessions set status='open' where id='a4000000-0000-4000-8000-000000000001';`. Staging is connected only to Vercel preview builds, so those accounts can also sign in on previews.
 
 ### Leftover database fixtures
 
