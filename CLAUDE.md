@@ -7,7 +7,7 @@
 ## Where context lives
 
 - `docs/status.md`: current state, environments, tests and CI, design references and open follow-ups. Read it before starting new work.
-- Product requirements: `docs/PRD.md`, once added (see the rule in `AGENTS.md`).
+- Product requirements: `docs/PRD.md` (PRD v1.0, approved), the authoritative specification (see the rule in `AGENTS.md`). `docs/prd-gap-analysis.md` lists where the implementation differs from it.
 - `docs/deployment.md`: hosted Vercel and Supabase state, environment variables and outstanding hosted steps. `docs/staging-tests.md`: running the backend suite against staging.
 - `docs/backend-foundation.md`: local Supabase setup, review accounts, access matrix.
 - `docs/design-audit.md`: Figma frame references and recorded interaction gaps.

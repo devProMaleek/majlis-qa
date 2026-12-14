@@ -6,7 +6,7 @@ A question-submission platform for Islamic lectures, built with Next.js and Supa
 
 Vercel deploys `main` to production and every branch to a preview, all behind Vercel Authentication. The production Supabase database is migrated, its Auth settings are applied and the first organisation admin can sign in. Preview builds use a separate staging Supabase project, where the access controls have been verified. See the [deployment notes](docs/deployment.md).
 
-The approved product requirements (PRD v1.0) are not yet in this repository; they will be added as `docs/PRD.md`.
+The approved [product requirements (PRD v1.0)](docs/PRD.md) are the authoritative specification. The [PRD gap analysis](docs/prd-gap-analysis.md) records where the current implementation differs from them.
 
 ## Run locally
 
@@ -98,4 +98,4 @@ The current implementation follows the [Next.js App Router documentation](https:
 
 ## What comes next
 
-Work is planned task by task against the approved PRD. Open follow-ups are listed in [current status](docs/status.md#follow-up-items). Only enable attendee submissions after server-side validation, shared rate limits and idempotency are verified; Realtime and moderation mutations follow incrementally.
+Work is planned task by task against the approved PRD; the [PRD gap analysis](docs/prd-gap-analysis.md) shows what remains for each milestone and acceptance criterion. Open follow-ups are listed in [current status](docs/status.md#follow-up-items). Only enable attendee submissions after server-side validation, shared rate limits and idempotency are verified; Realtime and moderation mutations follow incrementally.
