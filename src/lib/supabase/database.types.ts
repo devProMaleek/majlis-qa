@@ -18,6 +18,7 @@ export type Database = {
           name: string;
           organisation_id: string;
           published_at: string | null;
+          short_code: string | null;
           slug: string;
           starts_on: string | null;
           updated_at: string;
@@ -31,6 +32,7 @@ export type Database = {
           name: string;
           organisation_id: string;
           published_at?: string | null;
+          short_code?: string | null;
           slug: string;
           starts_on?: string | null;
           updated_at?: string;
@@ -43,6 +45,7 @@ export type Database = {
           name?: string;
           organisation_id?: string;
           published_at?: string | null;
+          short_code?: string | null;
           slug?: string;
           starts_on?: string | null;
           updated_at?: string;
@@ -250,6 +253,11 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      attendee_event_state: {
+        Args: { event_slug: string; organisation_slug: string };
+        Returns: Json;
+      };
+      resolve_short_code: { Args: { code: string }; Returns: Json };
       set_session_status: {
         Args: {
           desired_status: Database["public"]["Enums"]["session_status"];
@@ -274,6 +282,15 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      submit_question: {
+        Args: {
+          client_device_id: string;
+          client_submission_id: string;
+          question_body: string;
+          target_session_id: string;
+        };
+        Returns: Json;
       };
     };
     Enums: {

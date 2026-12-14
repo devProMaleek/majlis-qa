@@ -47,7 +47,7 @@ These are invented accounts on the isolated local stack, not hosted users. `back
 
 ## Database and access model
 
-Two versioned migrations create organisations, organisation memberships, events, lecture sessions, moderator assignments and private questions. Composite foreign keys bind sessions to their event/organisation, questions to the exact session/event/organisation, and assignments to both a session and a current organisation membership.
+The first two migrations create organisations, organisation memberships, events, lecture sessions, moderator assignments and private questions. Composite foreign keys bind sessions to their event/organisation, questions to the exact session/event/organisation, and assignments to both a session and a current organisation membership.
 
 | Operation | Anonymous / outsider | Organisation admin | Moderator |
 | --- | --- | --- | --- |
@@ -59,17 +59,20 @@ Two versioned migrations create organisations, organisation memberships, events,
 | Create/edit event/session metadata | Denied | Own organisation, permitted columns | Denied |
 | Open/close a session | Denied | Checked RPC with expected revision | Denied |
 | Membership/assignment changes | Denied | No client writes in this milestone | Denied |
-| Insert/edit/delete questions | Denied | No client writes in this milestone | Denied |
+| Submit a question | `submit_question` RPC only | `submit_question` RPC only | `submit_question` RPC only |
+| Edit/delete questions | Denied | No client writes in this milestone | Denied |
 
-The last two rows are intentional. Staff provisioning/invitations and anonymous submission/moderation mutations require their own validated server boundaries in later milestones. A TypeScript `Insert`/`Update` type does not imply that PostgreSQL grants the corresponding operation.
+Questions are written only through `public.submit_question`, which anyone can call, signed in or not. In one transaction it trims the body and requires 10 to 1,000 characters. It returns `accepted` for a retry of a stored submission ID, even after the lecture closes. It requires an open session of a published event, holding a share lock that serialises with `set_session_status`. It also applies the shared rate limits in `private.submission_limits`: 3 accepted questions per 5 minutes per device, plus a per-address limit that stays off until `address_header` names a header attendees cannot forge. Accepted attempts are counted in `private.submission_attempts` under SHA-256 keys salted with a random per-database value. An attempt's time matches its question's, so attempts are kept only for the rate-limit window: each accepted submission deletes a batch of expired rows. Only the database owner can read them. `public.attendee_event_state` and `public.resolve_short_code` give attendees the published event, its open session and short addresses, under the caller's RLS.
+
+Membership changes and question edits are intentionally not client writes. Staff provisioning/invitations and moderation mutations require their own validated server boundaries in later milestones. A TypeScript `Insert`/`Update` type does not imply that PostgreSQL grants the corresponding operation.
 
 Permissions come from current database memberships and assignments, not editable Auth metadata or role fields in the browser. Revoking membership removes assignments through foreign-key cascades. Revoked membership/assignment access is denied even with the same unexpired JWT.
 
-The `private` schema is not exposed by the Data API. All SECURITY DEFINER functions live there with `search_path = ''`, schema-qualified references and explicit execution grants. The public session-state RPC is SECURITY INVOKER; its private implementation independently verifies the caller's current admin membership.
+The `private` schema is not exposed by the Data API. Anonymous clients have usage on it only so the public `submit_question` wrapper can reach its checked implementation; no other private function is executable by `anon`. All SECURITY DEFINER functions live there with `search_path = ''`, schema-qualified references and explicit execution grants. The public session-state RPC is SECURITY INVOKER; its private implementation independently verifies the caller's current admin membership.
 
 Organisation and event slugs are immutable, giving each event a stable route identity. A partial unique index enforces one open lecture session per event. The state RPC locks the event row, checks the session revision and refuses to open another session while one is open. It never silently closes or switches an existing session. Closed sessions can be manually reopened after competing open sessions are closed; there is no automatic schedule activation.
 
-Question storage has a per-session unique submission UUID and a 1,000-code-point body limit. This prepares the data model; it is not an anonymous submission API or a complete idempotent retry implementation.
+Question storage has a per-session unique submission UUID and a body of 10 to 1,000 code points with no leading or trailing whitespace. Later migrations add the anonymous submission function and attendee lookups described above.
 
 ## Authentication
 

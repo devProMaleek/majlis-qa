@@ -317,13 +317,24 @@ describe("PostgreSQL tenant boundaries and grants", () => {
     );
   });
   it("enforces question body bounds and per-session submission uniqueness", async () => {
-    for (const body of ["", "   \n", "x".repeat(1001)])
+    const insert =
+      "insert into public.questions (organisation_id,event_id,session_id,submission_id,body) values ($1,$2,$3,gen_random_uuid(),$4)";
+    for (const body of [
+      "",
+      "   \n",
+      "x".repeat(9),
+      " leading space question",
+      "trailing space question\n",
+      "x".repeat(1001),
+    ])
       await expectSqlError(
         db,
-        "insert into public.questions (organisation_id,event_id,session_id,submission_id,body) values ($1,$2,$3,gen_random_uuid(),$4)",
+        insert,
         [ids.orgA, ids.eventA, ids.sessionA, body],
         "23514",
       );
+    for (const body of ["x".repeat(10), "x".repeat(1000)])
+      await db.query(insert, [ids.orgA, ids.eventA, ids.sessionA, body]);
     await expectSqlError(
       db,
       "insert into public.questions (organisation_id,event_id,session_id,submission_id,body) select organisation_id,event_id,session_id,submission_id,body from public.questions limit 1",
