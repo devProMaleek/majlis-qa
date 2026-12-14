@@ -66,6 +66,9 @@ test("real Auth JWTs enforce organisation and assignment isolation", async () =>
       .from("questions")
       .select("body")
       .in("organisation_id", [demo.orgA, demo.orgB])
+      // Only the seeded rows: questions sent from the attendee page while
+      // testing locally land in the same sessions.
+      .like("body", "Local private question %")
       .order("body");
     assert.ifError(result.error);
     assert.deepEqual(
@@ -112,6 +115,12 @@ test("user-editable Auth metadata cannot grant organisation access", async () =>
 test("membership revocation takes effect with the existing access token", async () => {
   const db = new Client(config.database);
   await db.connect();
+  // Removing the membership also removes every lecture assignment it held, so
+  // note them all and put each one back afterwards for the tests that follow.
+  const assigned = await db.query<{ session_id: string }>(
+    "select session_id from public.moderator_assignments where organisation_id=$1 and user_id=$2",
+    [demo.orgA, userIds.moderator],
+  );
   try {
     await db.query(
       "delete from public.organisation_memberships where organisation_id=$1 and user_id=$2",
@@ -125,10 +134,11 @@ test("membership revocation takes effect with the existing access token", async 
       "insert into public.organisation_memberships (organisation_id,user_id,role) values ($1,$2,'moderator') on conflict do nothing",
       [demo.orgA, userIds.moderator],
     );
-    await db.query(
-      "insert into public.moderator_assignments (organisation_id,session_id,user_id) values ($1,$2,$3) on conflict do nothing",
-      [demo.orgA, demo.sessionA, userIds.moderator],
-    );
+    for (const { session_id } of assigned.rows)
+      await db.query(
+        "insert into public.moderator_assignments (organisation_id,session_id,user_id) values ($1,$2,$3) on conflict do nothing",
+        [demo.orgA, session_id, userIds.moderator],
+      );
     await db.end();
   }
 });
