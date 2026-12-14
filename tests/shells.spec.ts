@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import { expectNoAxeViolations } from "./support/axe";
 
 const routes = [
   { path: "/preview/attendee", heading: "Ask the lecturer", name: "attendee" },
@@ -38,10 +38,7 @@ for (const route of routes) {
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
-    expect(results.violations).toEqual([]);
+    await expectNoAxeViolations(page);
     expect(runtimeErrors).toEqual([]);
     await page.screenshot({
       path: testInfo.outputPath(`${route.name}.png`),
@@ -138,13 +135,7 @@ test("queue search, empty state, status filters and detail browsing", async ({
   if ((page.viewportSize()?.width ?? 0) < 1024) {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText(/when doing good deeds/)).toBeVisible();
-    expect(
-      (
-        await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-          .analyze()
-      ).violations,
-    ).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(question).toBeFocused();

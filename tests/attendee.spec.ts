@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { demo, testBackendConfig } from "../scripts/seed-local-backend";
+import { expectNoAxeViolations } from "./support/axe";
 
 test.skip(
   !process.env.TEST_SUPABASE_URL,
@@ -77,9 +78,11 @@ test("shows the open lecture and sends a question only after it is stored", asyn
       "Anonymous. Only the moderators see your question. No account needed.",
     ),
   ).toBeVisible();
+  await expectNoAxeViolations(page);
   const body = uniqueQuestion();
   await sendQuestion(page, body);
   await expect(page.getByText(sentMessage)).toBeVisible();
+  await expectNoAxeViolations(page);
   const stored = await withDatabase((db) =>
     db.query("select status from public.questions where body = $1", [body]),
   );
@@ -107,6 +110,7 @@ test("too-short questions are refused on the device", async ({ page }) => {
     page.getByText("Questions need at least 10 characters."),
   ).toBeVisible();
   await expect(questionBox(page)).toHaveAttribute("aria-invalid", "true");
+  await expectNoAxeViolations(page);
   expect(sends).toEqual([]);
 });
 
@@ -137,6 +141,7 @@ test("an unconfirmed send keeps the draft and retries with the same submission i
   await expect(
     page.getByText("Your question wasn't sent. It's saved on this device."),
   ).toBeVisible();
+  await expectNoAxeViolations(page);
   await page.reload();
   await expect(questionBox(page)).toHaveValue(body);
   await page.unroute(submitRoute);
@@ -226,6 +231,7 @@ test("a send stored just before its lecture closes can still be confirmed", asyn
       ),
     ).toBeVisible();
     await expect(page.getByText("so your question wasn't sent")).toHaveCount(0);
+    await expectNoAxeViolations(page);
     // While the retry is in flight, no closed message competes with it.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -334,6 +340,7 @@ test("offline keeps the draft", async ({ page, context }) => {
   await expect(
     page.getByRole("button", { name: "Send question" }),
   ).toBeDisabled();
+  await expectNoAxeViolations(page);
   await context.setOffline(false);
   await expect(page.getByRole("button", { name: "Send question" })).toBeEnabled();
   await page.getByRole("button", { name: "Send question" }).click();
@@ -355,6 +362,7 @@ test("the fourth question in five minutes is rate limited and kept", async ({
     page.getByText(/Please wait \d+ minutes? before sending another/),
   ).toBeVisible();
   await expect(questionBox(page)).toHaveValue(fourth);
+  await expectNoAxeViolations(page);
 });
 
 test("a published event with nothing open shows the closed state", async ({
@@ -369,6 +377,7 @@ test("a published event with nothing open shows the closed state", async ({
     ),
   ).toBeVisible();
   await expect(questionBox(page)).toHaveCount(0);
+  await expectNoAxeViolations(page);
 });
 
 test("unknown and unpublished events are not found", async ({ page }) => {
@@ -383,6 +392,7 @@ test("unknown and unpublished events are not found", async ({ page }) => {
     ).toBeVisible();
     await expect(questionBox(page)).toHaveCount(0);
   }
+  await expectNoAxeViolations(page);
 });
 
 test("question text is shown as typed, never as markup", async ({ page }) => {
@@ -414,6 +424,7 @@ test("the home page explains how to ask and links staff sign-in", async ({
   await expect(
     page.getByRole("link", { name: "Staff sign in" }),
   ).toHaveAttribute("href", "/auth/sign-in");
+  await expectNoAxeViolations(page);
 });
 
 test("short codes redirect regardless of case", async ({ page }) => {

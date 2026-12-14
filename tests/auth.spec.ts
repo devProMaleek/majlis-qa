@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
 import {
   reviewAccounts,
   reviewPassword,
 } from "../scripts/seed-local-backend";
+import { expectNoAxeViolations } from "./support/axe";
 
 test.skip(
   !process.env.TEST_SUPABASE_URL,
@@ -38,13 +38,7 @@ test("staff route requires a verified session and auth responses are not cacheab
   ).toBeVisible();
   const response = await page.goto("/auth/sign-in");
   expect(response?.headers()["cache-control"]).toContain("no-store");
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
+  await expectNoAxeViolations(page);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -84,13 +78,7 @@ test("admin sign-in persists on reload, scopes membership and signs out", async 
   await expect(
     page.getByRole("heading", { name: "Deen Communications", exact: true }),
   ).toBeVisible();
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/auth\/sign-in$/);
   await page.goto("/staff");
