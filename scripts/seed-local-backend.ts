@@ -26,6 +26,13 @@ export const demo = {
   sessionA: "a4000000-0000-4000-8000-000000000001",
   sessionA2: "a4000000-0000-4000-8000-000000000002",
   sessionB: "a4000000-0000-4000-8000-000000000003",
+  // Practice events for browser tests and moderator rehearsal: C has an open
+  // lecture and a scheduled one; D is published with nothing open.
+  eventC: "a3000000-0000-4000-8000-000000000003",
+  sessionC1: "a4000000-0000-4000-8000-000000000004",
+  sessionC2: "a4000000-0000-4000-8000-000000000005",
+  eventD: "a3000000-0000-4000-8000-000000000004",
+  sessionD1: "a4000000-0000-4000-8000-000000000006",
 };
 
 export function testBackendConfig() {
@@ -112,6 +119,25 @@ export async function seedTestBackend() {
     await db.query(
       "insert into public.moderator_assignments (organisation_id,session_id,user_id) values ($1,$2,$3) on conflict do nothing",
       [demo.orgA, demo.sessionA, users.moderator],
+    );
+    await db.query(
+      "insert into public.events (id,organisation_id,name,slug,short_code,published_at) values ($1,$2,'Moderator Practice','moderator-practice','practice',now()),($3,$2,'Closed Practice','closed-practice',null,now()) on conflict(id) do nothing",
+      [demo.eventC, demo.orgA, demo.eventD],
+    );
+    await db.query(
+      "insert into public.lecture_sessions (id,organisation_id,event_id,title,status,position) values ($1,$2,$3,'Practice Lecture 1','open',1),($4,$2,$3,'Practice Lecture 2','scheduled',2),($5,$2,$6,'Practice Lecture 3','scheduled',1) on conflict(id) do nothing",
+      [
+        demo.sessionC1,
+        demo.orgA,
+        demo.eventC,
+        demo.sessionC2,
+        demo.sessionD1,
+        demo.eventD,
+      ],
+    );
+    await db.query(
+      "insert into public.moderator_assignments (organisation_id,session_id,user_id) values ($1,$2,$4),($1,$3,$4) on conflict do nothing",
+      [demo.orgA, demo.sessionC1, demo.sessionC2, users.moderator],
     );
     await db.query(
       "insert into public.questions (organisation_id,event_id,session_id,submission_id,body) values ($1,$2,$3,'a6000000-0000-4000-8000-000000000001','Local private question A'),($1,$2,$4,'a6000000-0000-4000-8000-000000000002','Local private question A2'),($5,$6,$7,'a6000000-0000-4000-8000-000000000003','Local private question B') on conflict(session_id,submission_id) do nothing",

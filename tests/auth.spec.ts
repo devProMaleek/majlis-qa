@@ -97,16 +97,22 @@ test("admin sign-in persists on reload, scopes membership and signs out", async 
   await expect(page).toHaveURL(/\/auth\/sign-in$/);
 });
 
-test("moderator workspace contains only its actual assigned session", async ({
+test("moderator workspace contains only its actual assigned sessions", async ({
   page,
 }) => {
   await login(page, reviewAccounts.moderator);
-  await expect(
-    page.getByRole("heading", { name: "Understanding Our Deen", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Questions and Answers", exact: true }),
-  ).toHaveCount(0);
+  for (const assigned of [
+    "Understanding Our Deen",
+    "Practice Lecture 1",
+    "Practice Lecture 2",
+  ])
+    await expect(
+      page.getByRole("heading", { name: assigned, exact: true }),
+    ).toBeVisible();
+  for (const unassigned of ["Questions and Answers", "Practice Lecture 3"])
+    await expect(
+      page.getByRole("heading", { name: unassigned, exact: true }),
+    ).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Other Private Session", exact: true }),
   ).toHaveCount(0);

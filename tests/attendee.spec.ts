@@ -1,0 +1,404 @@
+import { expect, test, type Page } from "@playwright/test";
+import { Client } from "pg";
+import { demo, testBackendConfig } from "../scripts/seed-local-backend";
+
+test.skip(
+  !process.env.TEST_SUPABASE_URL,
+  "Start and seed the local backend to run the attendee browser tests.",
+);
+
+const eventPage = "/e/dcl/kbc-2026";
+const submitRoute = "**/rest/v1/rpc/submit_question";
+
+// Every body this worker sends, so afterAll can remove exactly those rows and
+// leave the seeded questions (and other workers' rows) alone.
+const sentBodies: string[] = [];
+function uniqueQuestion(prefix = "What does the lecturer say about") {
+  const body = `${prefix} ${crypto.randomUUID()}?`;
+  sentBodies.push(body);
+  return body;
+}
+
+async function withDatabase<T>(work: (db: Client) => Promise<T>) {
+  const db = new Client(testBackendConfig().database);
+  await db.connect();
+  try {
+    return await work(db);
+  } finally {
+    await db.end();
+  }
+}
+
+test.afterAll(async () => {
+  if (!sentBodies.length) return;
+  await withDatabase((db) =>
+    db.query("delete from public.questions where body = any($1)", [sentBodies]),
+  );
+});
+
+const runtimeErrors = new WeakMap<Page, string[]>();
+test.beforeEach(({ page }) => {
+  const errors: string[] = [];
+  runtimeErrors.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+});
+test.afterEach(({ page }) => {
+  expect(runtimeErrors.get(page)).toEqual([]);
+});
+
+function questionBox(page: Page) {
+  return page.getByRole("textbox", { name: "Your question" });
+}
+
+async function openEvent(page: Page, path = eventPage) {
+  await page.goto(path);
+  await expect(
+    page.getByRole("heading", { name: "Ask the lecturer", exact: true }),
+  ).toBeVisible();
+}
+
+async function sendQuestion(page: Page, body: string) {
+  await questionBox(page).fill(body);
+  await page.getByRole("button", { name: "Send question" }).click();
+}
+
+const sentMessage = "Question sent. Only the moderators will see it.";
+
+test("shows the open lecture and sends a question only after it is stored", async ({
+  page,
+}) => {
+  await openEvent(page);
+  await expect(page.getByText("Knowledge Builder Course 2026")).toBeVisible();
+  await expect(
+    page.getByText("Understanding Our Deen", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Anonymous. Only the moderators see your question. No account needed.",
+    ),
+  ).toBeVisible();
+  const body = uniqueQuestion();
+  await sendQuestion(page, body);
+  await expect(page.getByText(sentMessage)).toBeVisible();
+  const stored = await withDatabase((db) =>
+    db.query("select status from public.questions where body = $1", [body]),
+  );
+  expect(stored.rows).toEqual([{ status: "new" }]);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith("majlis:draft:"),
+      ),
+    ),
+  ).toEqual([]);
+  await page.getByRole("button", { name: "Ask another question" }).click();
+  await expect(questionBox(page)).toHaveValue("");
+  await expect(questionBox(page)).toBeFocused();
+});
+
+test("too-short questions are refused on the device", async ({ page }) => {
+  const sends: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/rpc/submit_question")) sends.push(request.url());
+  });
+  await openEvent(page);
+  await sendQuestion(page, "   Why?   ");
+  await expect(
+    page.getByText("Questions need at least 10 characters."),
+  ).toBeVisible();
+  await expect(questionBox(page)).toHaveAttribute("aria-invalid", "true");
+  expect(sends).toEqual([]);
+});
+
+test("counter counts characters", async ({ page }) => {
+  await openEvent(page);
+  await questionBox(page).fill("😀".repeat(3));
+  await expect(page.getByText("3 / 1,000")).toBeVisible();
+  await expect(questionBox(page)).toHaveAttribute("dir", "auto");
+  await questionBox(page).fill("ما هو التوكل؟");
+  await expect(page.getByText("13 / 1,000")).toBeVisible();
+});
+
+test("an unconfirmed send keeps the draft and retries with the same submission id", async ({
+  page,
+}) => {
+  await openEvent(page);
+  // The database stores the question, but the phone never hears back.
+  await page.route(
+    submitRoute,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const body = uniqueQuestion();
+  await sendQuestion(page, body);
+  await expect(
+    page.getByText("Your question wasn't sent. It's saved on this device."),
+  ).toBeVisible();
+  await page.reload();
+  await expect(questionBox(page)).toHaveValue(body);
+  await page.unroute(submitRoute);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText(sentMessage)).toBeVisible();
+  const stored = await withDatabase((db) =>
+    db.query("select count(*)::int as count from public.questions where body = $1", [
+      body,
+    ]),
+  );
+  expect(stored.rows).toEqual([{ count: 1 }]);
+});
+
+// A published event with one open lecture, used only by the calling test, so
+// closing the lecture cannot disturb tests running in other browser projects.
+async function withOwnLecture(
+  work: (lecture: { path: string; id: string; title: string }) => Promise<void>,
+) {
+  const eventId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  const slug = `closing-${eventId.slice(0, 8)}`;
+  const title = `Closing Lecture ${eventId.slice(0, 8)}`;
+  await withDatabase(async (db) => {
+    await db.query(
+      "insert into public.events (id,organisation_id,name,slug,published_at) values ($1,$2,'Closing Practice',$3,now())",
+      [eventId, demo.orgA, slug],
+    );
+    await db.query(
+      "insert into public.lecture_sessions (id,organisation_id,event_id,title,status,position) values ($1,$2,$3,$4,'open',1)",
+      [id, demo.orgA, eventId, title],
+    );
+  });
+  try {
+    await work({ path: `/e/dcl/${slug}`, id, title });
+  } finally {
+    await withDatabase((db) =>
+      db.query("delete from public.events where id=$1", [eventId]),
+    );
+  }
+}
+
+async function closeLecture(page: Page, id: string) {
+  await withDatabase((db) =>
+    db.query("update public.lecture_sessions set status='closed' where id=$1", [id]),
+  );
+  // The page checks the lecture again when the connection comes back.
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("Questions closed", { exact: true })).toBeVisible();
+}
+
+async function storedCount(body: string, sessionId?: string) {
+  const result = await withDatabase((db) =>
+    db.query(
+      "select count(*)::int as count from public.questions where body = $1 and ($2::uuid is null or session_id = $2)",
+      [body, sessionId ?? null],
+    ),
+  );
+  return result.rows[0].count as number;
+}
+
+test("a send stored just before its lecture closes can still be confirmed", async ({
+  page,
+}) => {
+  await withOwnLecture(async (lecture) => {
+    await openEvent(page, lecture.path);
+    await expect(page.getByText(lecture.title, { exact: true })).toBeVisible();
+    // The database stores the question, but the phone never hears back.
+    await page.route(
+      submitRoute,
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    const body = uniqueQuestion();
+    await sendQuestion(page, body);
+    await expect(
+      page.getByText("Your question wasn't sent. It's saved on this device."),
+    ).toBeVisible();
+    await closeLecture(page, lecture.id);
+    // The phone cannot know whether the question arrived, so it must not say
+    // it wasn't sent, and it must let the attendee ask the server.
+    await expect(
+      page.getByText(
+        `We couldn't confirm that your question reached '${lecture.title}' before it closed. Tap Try again to check.`,
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("so your question wasn't sent")).toHaveCount(0);
+    // While the retry is in flight, no closed message competes with it.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      submitRoute,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("button", { name: "Sending…" })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.getByText("has closed")).toHaveCount(0);
+    await expect(page.getByText("couldn't confirm")).toHaveCount(0);
+    release();
+    await expect(page.getByText(sentMessage)).toBeVisible();
+    expect(await storedCount(body, lecture.id)).toBe(1);
+  });
+});
+
+test("a draft the server reports as closed is kept and not sent anywhere", async ({
+  page,
+}) => {
+  await withOwnLecture(async (lecture) => {
+    await openEvent(page, lecture.path);
+    await expect(page.getByText(lecture.title, { exact: true })).toBeVisible();
+    // The request never reaches the database.
+    await page.route(submitRoute, (route) => route.abort(), { times: 1 });
+    const body = uniqueQuestion();
+    await sendQuestion(page, body);
+    await expect(
+      page.getByText("Your question wasn't sent. It's saved on this device."),
+    ).toBeVisible();
+    await closeLecture(page, lecture.id);
+    const replies: unknown[] = [];
+    page.on("response", async (response) => {
+      if (response.url().includes("/rpc/submit_question"))
+        replies.push(await response.json());
+    });
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(
+      page.getByText(
+        `'${lecture.title}' has closed, so your question wasn't sent. It's saved on this device.`,
+      ),
+    ).toBeVisible();
+    expect(replies).toEqual([
+      expect.objectContaining({ result: "session_closed" }),
+    ]);
+    await expect(questionBox(page)).toHaveValue(body);
+    await expect(page.getByRole("button", { name: "Send question" })).toBeDisabled();
+    expect(await storedCount(body)).toBe(0);
+    await page.reload();
+    await expect(questionBox(page)).toHaveValue(body);
+    await expect(
+      page.getByText(
+        `'${lecture.title}' has closed, so your question wasn't sent. It's saved on this device.`,
+      ),
+    ).toBeVisible();
+  });
+});
+
+test("an edited draft is sent as a new question, not as the failed one", async ({
+  page,
+}) => {
+  await openEvent(page);
+  await page.route(
+    submitRoute,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const first = uniqueQuestion();
+  await sendQuestion(page, first);
+  await expect(
+    page.getByText("Your question wasn't sent. It's saved on this device."),
+  ).toBeVisible();
+  const edited = uniqueQuestion("Edited: what does the lecturer say about");
+  await sendQuestion(page, edited);
+  await expect(page.getByText(sentMessage)).toBeVisible();
+  const stored = await withDatabase((db) =>
+    db.query(
+      "select body from public.questions where body = any($1) order by created_at",
+      [[first, edited]],
+    ),
+  );
+  expect(stored.rows).toEqual([{ body: first }, { body: edited }]);
+});
+
+test("offline keeps the draft", async ({ page, context }) => {
+  await openEvent(page);
+  await expect(
+    page.getByText("Understanding Our Deen", { exact: true }),
+  ).toBeVisible();
+  await context.setOffline(true);
+  const body = uniqueQuestion();
+  await questionBox(page).fill(body);
+  await expect(
+    page.getByText(
+      "You're offline. Your question is saved on this device and you can send it when you're back online.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Send question" }),
+  ).toBeDisabled();
+  await context.setOffline(false);
+  await expect(page.getByRole("button", { name: "Send question" })).toBeEnabled();
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByText(sentMessage)).toBeVisible();
+});
+
+test("the fourth question in five minutes is rate limited and kept", async ({
+  page,
+}) => {
+  await openEvent(page);
+  for (let sent = 0; sent < 3; sent++) {
+    await sendQuestion(page, uniqueQuestion());
+    await expect(page.getByText(sentMessage)).toBeVisible();
+    await page.getByRole("button", { name: "Ask another question" }).click();
+  }
+  const fourth = uniqueQuestion();
+  await sendQuestion(page, fourth);
+  await expect(
+    page.getByText(/Please wait \d+ minutes? before sending another/),
+  ).toBeVisible();
+  await expect(questionBox(page)).toHaveValue(fourth);
+});
+
+test("a published event with nothing open shows the closed state", async ({
+  page,
+}) => {
+  await openEvent(page, "/e/dcl/closed-practice");
+  await expect(page.getByText("Closed Practice")).toBeVisible();
+  await expect(page.getByText("Questions are closed right now.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "You can ask during the next lecture. This page updates by itself.",
+    ),
+  ).toBeVisible();
+  await expect(questionBox(page)).toHaveCount(0);
+});
+
+test("unknown and unpublished events are not found", async ({ page }) => {
+  for (const path of [
+    "/e/dcl/missing",
+    "/e/other-test/private-event",
+    "/e/other/kbc-2026",
+  ]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible();
+    await expect(questionBox(page)).toHaveCount(0);
+  }
+});
+
+test("question text is shown as typed, never as markup", async ({ page }) => {
+  await openEvent(page);
+  const body = uniqueQuestion(`<img src=x onerror="window.__x=1"> padding`);
+  await questionBox(page).fill(body);
+  await expect(questionBox(page)).toHaveValue(body);
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByText(sentMessage)).toBeVisible();
+  expect(
+    await page.evaluate(() => (window as { __x?: number }).__x),
+  ).toBeUndefined();
+  const stored = await withDatabase((db) =>
+    db.query("select count(*)::int as count from public.questions where body = $1", [
+      body,
+    ]),
+  );
+  expect(stored.rows).toEqual([{ count: 1 }]);
+});
