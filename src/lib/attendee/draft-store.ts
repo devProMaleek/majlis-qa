@@ -1,0 +1,105 @@
+import { z } from "zod";
+
+// What an attendee is typing survives reloads and dropped connections. Phones
+// may refuse storage (private browsing, quotas, blocked cookies), so every call
+// falls back to memory for the life of the page.
+
+export type Draft = {
+  body: string;
+  // The lecture that was open when typing started. A draft is never moved to
+  // another lecture without the attendee choosing it.
+  sessionId: string;
+  sessionTitle: string;
+  // Reused while the text is unchanged, so a retry of a send that was stored
+  // but never confirmed cannot create a duplicate. Cleared once the server
+  // answers that the lecture had closed, since nothing was stored.
+  submissionId: string | null;
+  attemptedBody: string | null;
+};
+
+const DEVICE_KEY = "majlis:device";
+const draftKey = (eventId: string) => `majlis:draft:${eventId}`;
+
+const draftSchema = z.object({
+  body: z.string(),
+  sessionId: z.string(),
+  sessionTitle: z.string(),
+  submissionId: z.string().nullable(),
+  attemptedBody: z.string().nullable(),
+});
+
+let memoryDeviceId: string | null = null;
+// Drafts whose last save could not reach storage. While an entry exists it is
+// newer than anything storage holds for that event.
+const memoryDrafts = new Map<string, Draft>();
+
+function read(storage: Storage | null, key: string): string | null | undefined {
+  try {
+    return storage ? storage.getItem(key) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function write(storage: Storage | null, key: string, value: string): boolean {
+  try {
+    if (!storage) return false;
+    storage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function remove(storage: Storage | null, key: string) {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    // Nothing more to do: memory has already forgotten it.
+  }
+}
+
+export function getDeviceId(storage: Storage | null): string {
+  const stored = read(storage, DEVICE_KEY);
+  if (stored && z.uuid().safeParse(stored).success) {
+    memoryDeviceId = stored;
+    return stored;
+  }
+  memoryDeviceId ??= crypto.randomUUID();
+  write(storage, DEVICE_KEY, memoryDeviceId);
+  return memoryDeviceId;
+}
+
+export function loadDraft(storage: Storage | null, eventId: string): Draft | null {
+  const remembered = memoryDrafts.get(eventId);
+  if (remembered) return remembered;
+  const stored = read(storage, draftKey(eventId));
+  if (!stored) return null;
+  try {
+    const parsed = draftSchema.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDraft(storage: Storage | null, eventId: string, draft: Draft) {
+  if (write(storage, draftKey(eventId), JSON.stringify(draft))) memoryDrafts.delete(eventId);
+  else memoryDrafts.set(eventId, { ...draft });
+}
+
+export function clearDraft(storage: Storage | null, eventId: string) {
+  memoryDrafts.delete(eventId);
+  remove(storage, draftKey(eventId));
+}
+
+// The submission ID to send this draft with: the previous one while the text
+// is unchanged, a new one once it has been edited (Review Focus 2).
+export function submissionIdFor(
+  draft: Draft,
+  newId: () => string,
+): Draft & { submissionId: string } {
+  if (draft.submissionId && draft.attemptedBody === draft.body)
+    return { ...draft, submissionId: draft.submissionId };
+  return { ...draft, submissionId: newId(), attemptedBody: draft.body };
+}
