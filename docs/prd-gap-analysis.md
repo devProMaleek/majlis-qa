@@ -1,0 +1,155 @@
+# PRD gap analysis
+
+Compares the implementation with [PRD v1.0](PRD.md) as of 14 December 2026: `main` plus PR #6, with both migrations (`supabase/migrations/`) and the screens under `src/`. It records discrepancies only; nothing here has been implemented. Requirement IDs (BR, FR, AC) are the PRD's own.
+
+## Summary
+
+- **Matches the PRD:** the data model's core entities, tenant isolation, one open session per event, the session and question status values, manual session state changes protected against conflicting requests, staff-only question reads, disabled public sign-up, the visual tokens and Inter typography.
+- **Prepared in the database but not usable yet:** idempotent submission (`submission_id`), question length bounds, conditional moderation updates (`revision`), event and session creation by organisation admins through the Data API.
+- **Missing:** everything attendees, moderators and admins use during an event. That covers question submission, rate limits, moderation actions and their audit trail, Realtime, publishing and archiving, invitations, staff management, QR codes, the platform administrator role, retention, monitoring and load testing.
+- **Conflicts to resolve:**
+  - Moderators cannot open or close sessions, although the PRD lets assigned moderators do so.
+  - The database accepts 1-character questions, while the PRD minimum is 10.
+  - The accessibility tests check WCAG 2.1 AA, while the PRD targets WCAG 2.2 AA.
+  - The error colour differs from the PRD's.
+  - There is no desktop sidebar.
+  - Hosting sits in us-east-1 for a pilot in Lagos.
+
+## Business rules
+
+| Rule | State | Notes |
+| --- | --- | --- |
+| BR-001 to BR-003 (organisations own events; events own sessions) | Met | Foreign keys, including composite keys that block cross-tenant links (`database.test.ts`). |
+| BR-004 Stable public QR-code URL | Partly | `/e/{organisationSlug}/{eventSlug}` uses slugs that cannot change, even with privileged SQL. The route resolves only the hard-coded sample `dcl/kbc-2026`, and no QR code is generated. |
+| BR-005 Public page resolves the active session | Not met | RLS lets anonymous clients read only the open session of a published event, but the page does not query it; it shows sample data. |
+| BR-006 One session accepting questions | Met | Partial unique index plus `set_session_status`, tested under concurrent activation (`concurrency.test.ts`). |
+| BR-007 Manual opening and closing | Met | Only `set_session_status` changes status; there is no automatic scheduling. No UI calls it yet. |
+| BR-008 Publishing does not open sessions | Met by design | `published_at` and session status are independent. There is no publish action yet (see FR-EVT-006). |
+| BR-009 No attendee registration | Met by design | Nothing asks attendees to sign in, and anonymous Auth sign-in is disabled. No submission path exists yet. |
+| BR-010, BR-011 Correct session; no silent move | Partly | Questions reference session, event and organisation together, and `session_id` cannot be updated. The submission flow that ties a draft to its session does not exist. |
+| BR-012 to BR-014 Questions private and tenant-isolated | Met for the Data API | Anonymous and outsider reads are denied; admins see their organisation's questions; moderators see only assigned sessions (`database.test.ts`, `api.test.ts`). |
+| BR-015, BR-016 Durable persistence; no duplicates on retry | Partly | `unique (session_id, submission_id)` exists. No submission endpoint exists to confirm persistence or replay safely. |
+| BR-017, BR-018 Closing and reopening keep questions | Met by design | Status changes never touch questions, and a closed session can be reopened. Not covered by a test that includes questions. |
+| BR-019 Moderator status changes persisted and validated | Not met | No moderation updates exist; direct writes to `questions` are denied (`database.test.ts`). |
+| BR-020 Realtime is not the authoritative store | Not applicable yet | No Realtime. |
+
+## Functional requirements
+
+### Organisation management (FR-ORG)
+
+| Requirement | State | Notes |
+| --- | --- | --- |
+| FR-ORG-001 Platform administrators provision organisations | Partly | Done with reviewed privileged SQL. No platform administrator role exists (see Roles). |
+| FR-ORG-002 Unique ID and public slug | Met | |
+| FR-ORG-003 Admins update organisation details | Partly | The Data API allows admins to update the organisation name only. No UI. |
+| FR-ORG-004, FR-ORG-005 Email invitations accepted before access | Not met | No invitation table, flow or email delivery. Production Auth still uses Supabase's built-in email sender (no custom SMTP). |
+| FR-ORG-006 Admins manage staff roles and assignments | Not met | Memberships and assignments have no browser write grants, deliberately, so only privileged SQL can change them. |
+| FR-ORG-007 Organisation isolation | Met | See BR-012 to BR-014. |
+
+### Event management (FR-EVT)
+
+| Requirement | State | Notes |
+| --- | --- | --- |
+| FR-EVT-001, FR-EVT-002, FR-EVT-004 Create events as drafts; many per organisation | Partly | Admins can insert events through the Data API, and an event without `published_at` is a draft. No UI. |
+| FR-EVT-003 Title, slug, dates, optional description | Met | Stored as `name`, `slug`, `starts_on`, `ends_on`, `description`. |
+| FR-EVT-005, FR-EVT-009 Stable identifier; slug unique within organisation | Met | |
+| FR-EVT-006 Publish after required information is supplied | Not met | `published_at` cannot be written through the Data API (tested), so publishing needs privileged SQL. The section 19 publication checks (valid details, at least one session, a usable moderator assignment) are not enforced. |
+| FR-EVT-007, FR-EVT-008 Archive; archiving blocks submissions | Not met | No archive state exists. A published event stays public. |
+
+### Lecture sessions (FR-SES)
+
+| Requirement | State | Notes |
+| --- | --- | --- |
+| FR-SES-001 to FR-SES-003 Create sessions with title, order, optional lecturer | Partly | Admins can insert and edit sessions through the Data API (`title`, `position`, `lecturer_name`). No UI. |
+| FR-SES-004 Scheduled, Open, Closed lifecycle | Met | `session_status` enum. |
+| FR-SES-005, FR-SES-006 Authorised staff open and close | **Conflict** | `set_session_status` accepts organisation admins only and rejects moderators (tested). Section 11 lets assigned moderators open and close their sessions. |
+| FR-SES-007, FR-SES-008 Reject a second open session; concurrency-safe | Met | Event row lock and revision check; tested. |
+| FR-SES-009, FR-SES-010 Questions kept after closure; reopening allowed | Met by design | See BR-017, BR-018. |
+
+### Public question submission (FR-QST)
+
+| Requirement | State | Notes |
+| --- | --- | --- |
+| FR-QST-001 Public page without authentication | **Blocked** | Production is behind Vercel Authentication, so attendees would see a Vercel login (`docs/deployment.md`, follow-up F2). |
+| FR-QST-002, FR-QST-003 Event and session details; unavailable state | Not met | The page shows sample content and has no "no session open" state. |
+| FR-QST-004, FR-QST-008 to FR-QST-012 Submission, confirmation, draft retention, idempotency, server-side session checks | Not met | The form is a disabled preview. No submission endpoint, confirmation or local draft storage. |
+| FR-QST-005 to FR-QST-007 Non-whitespace content, 10 to 1,000 characters | **Conflict** | The database requires at least one non-whitespace character and at most 1,000 characters. It accepts questions shorter than the PRD's 10-character minimum. The preview form limits input to 1,000 characters and shows a counter. |
+| FR-QST-013 Attendees cannot read questions | Met | Anonymous reads of `questions` are denied (tested). |
+| FR-QST-014 Server-side abuse limits | Not met | No rate limiting. Section 19 sets 3 accepted questions per 5 minutes per attendee context, and section 13.3 requires a shared server-side mechanism. |
+
+### Moderation (FR-MOD) and status transitions (section 9)
+
+| Requirement | State | Notes |
+| --- | --- | --- |
+| FR-MOD-001 View questions for authorised sessions | Partly | RLS allows the reads (tested). The moderator screen is a preview with invented questions. |
+| FR-MOD-002, FR-MOD-012, FR-MOD-013 Live updates, connection status, reconciliation | Not met | No Realtime. The preview shows a "Not connected" badge. |
+| FR-MOD-003, FR-MOD-004, FR-MOD-006, FR-MOD-011 Filters, search, selected queue, reading mode | Preview only | Present in `/preview/moderator` over sample data. |
+| FR-MOD-005, FR-MOD-007 to FR-MOD-010 Select, answer, dismiss, restore, reopen | Not met | The four status values match the PRD. No transition function enforces the section 9 table, and direct updates are denied. |
+| FR-MOD-014 No silent overwrites | Partly | `questions.revision` increments on every update, ready for conditional updates. Nothing uses it yet. |
+| FR-MOD-015 Audit trail | Not met | No Question Activity table. |
+
+## Roles and permissions (section 11)
+
+- **Platform administrator:** no role exists. Organisations and admins are provisioned with privileged SQL, and anyone holding database credentials can read questions without restriction or audit. The PRD requires that access to be exceptional, authorised, restricted and audited (section 5.4).
+- **Organisation admin:** can read their organisation's records, create and edit events and sessions, and open or close sessions. Cannot publish, archive, invite or assign without privileged SQL.
+- **Assigned moderator:** can read assigned sessions and their questions. Cannot open or close sessions (conflict above) or moderate.
+- **Attendee:** can read published event metadata and the open session; cannot read questions; cannot submit yet.
+
+## Data model (section 14)
+
+Present: Organisation, Organisation Membership, Event, Lecture Session, Moderator Assignment, Question. Staff profiles are Supabase Auth users; there is no separate profile table. Missing: **Question Activity** and **Staff Invitation**.
+
+## Interface (section 12)
+
+- **Visual foundations:** primary, text, background, surface, border, success and warning colours match the PRD exactly, and Inter is the typeface. The error colour is `#b91c1c`, darker than the PRD's `#DC2626`.
+- **Responsive layout:** the Tailwind breakpoints match the PRD's bands (640 and 1024 px), and browser tests run at 320, 390, 768 and 1440 px. There is no desktop sidebar at 1024 px and above; every screen uses the same top navigation.
+- **Design source:** the screens follow ARCHIVE frames. The FINAL frames are the approved direction, and the rebuild is open (follow-up F6).
+- **Attendee screen:** has the question input, character counter, submit action (disabled) and privacy note. Event branding and session indicator use sample data. No real submission feedback.
+- **Moderator screen:** a preview of counts, filters, search, queue, detail panel and reading mode. No live connection status or real actions.
+- **Administrator screen:** a preview of the overview, setup checklist, sessions, team and QR entry points. All actions are disabled.
+
+## Non-functional requirements (section 13)
+
+| Area | State |
+| --- | --- |
+| Performance | Not measured. Production Supabase and staging are in us-east-1; the pilot is in Lagos, and nothing has been measured from Nigerian mobile networks (follow-up F8). |
+| Reliability | Draft retention, safe retry and reconnection are not built. |
+| Security | Authentication, RLS and grants are enforced and tested; SECURITY DEFINER functions are pinned and hidden. The app's browser and server code uses only the publishable key. The Vercel production runtime still holds unused elevated Supabase keys (follow-up F4). No audit trail for administrative actions. |
+| Privacy | Attendees are anonymous by design. No retention or deletion policy is documented or enforced (section 19 proposes 30 days after the event). |
+| Accessibility | Axe checks run on the preview screens and the staff sign-in flow at four widths, against WCAG 2.0 and 2.1 A and AA rules. The PRD targets WCAG 2.2 AA, which those checks do not cover. No manual screen-reader or keyboard review recorded for real workflows. |
+| Monitoring | None. The PRD leaves the tool to be chosen (section 15). |
+| Load | No load test. The product owner expects over 1,000 attendees per lecture at KBC (14 December 2026); the production plans are Supabase Free and Vercel Hobby. |
+
+## Technology (section 15)
+
+Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supabase PostgreSQL and Auth, Zod, React Hook Form, Vercel, as a single application. Supabase Realtime is not used yet, and monitoring is not chosen.
+
+## Milestones (section 16)
+
+| PRD milestone | State |
+| --- | --- |
+| M0 Product definition | PRD, business rules and design references are in the repository. No prioritised delivery backlog yet. |
+| M1 Engineering foundation | Mostly done: project structure, local, staging and production environments, CI, shared tokens and components, staff authentication, migrations. The design system still follows ARCHIVE frames. |
+| M2 Organisation management | Schema, memberships and permissions done. Provisioning by privileged SQL only; no organisation management UI. |
+| M3 Events and sessions | Schema, admin Data API access and the session state function done. No publishing, archiving, UI or real public URL. |
+| M4 Attendee questions | Not started beyond the preview and database constraints. |
+| M5 Moderation | Not started beyond the preview and read access. |
+| M6 Event readiness | Not started, except CI and automated accessibility checks on previews. |
+| M7 KBC pilot | Not started. |
+
+## Acceptance criteria (section 17)
+
+| Criterion | State |
+| --- | --- |
+| AC-001 Admin creates and publishes an event | Not met (create through the Data API only; publishing needs privileged SQL) |
+| AC-002 Multiple sessions per event | Met in the database; no UI |
+| AC-003 No multiple open sessions | Met in the database (tested) |
+| AC-004 QR code links to a stable URL | Not met |
+| AC-005 to AC-009 Anonymous submission, correct session, closed-session rejection, confirmed persistence, idempotent retry | Not met (constraints for AC-006 and AC-009 exist; no submission path) |
+| AC-010 Unauthorised users cannot read questions | Met for the Data API (tested); privileged database access is unaudited |
+| AC-011 Moderators reach their session queue | Partly (read access only; no queue) |
+| AC-012 to AC-014 Moderation actions, concurrency, reconnection | Not met |
+| AC-015 Workflows on mobile widths | Not met (only previews are tested at mobile widths) |
+| AC-016 Loading, empty, error, unavailable and offline states | Not met for real workflows |
+| AC-017 Backend rate limiting | Not met |
+| AC-018 Security, accessibility and operational readiness checks | Not met (checks not yet agreed) |

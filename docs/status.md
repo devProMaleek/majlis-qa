@@ -1,10 +1,10 @@
 # Current status
 
-Last updated 5 December 2026 (task M0-002). This page describes what exists today. Historical milestone records stay in `.10x/` and `docs/review.md`. For the full assessment behind these notes, see the M0-001 repository audit in [PR #5](https://github.com/devProMaleek/majlis-qa/pull/5), which adds it as `docs/m0-001-repository-audit.md`. The risk IDs below (H1, M5 and so on) refer to that audit.
+Last updated 14 December 2026. This page describes what exists today. Historical milestone records stay in `.10x/` and `docs/review.md`. For the full assessment behind these notes, see the M0-001 repository audit in [PR #5](https://github.com/devProMaleek/majlis-qa/pull/5), which adds it as `docs/m0-001-repository-audit.md`. The risk IDs below (H1, M5 and so on) refer to that audit.
 
 ## Product requirements
 
-PRD v1.0 has been approved by the product owner but **is not yet in this repository**. Once it is supplied verbatim, it will live at `docs/PRD.md` and become the authoritative product specification. Until then, compare nothing against remembered or summarised requirements; follow-up F1 below tracks it.
+[PRD v1.0](PRD.md), approved by the product owner on 30 November 2026, is the authoritative product specification. Its first pilot is the Knowledge Builder Course (KBC) in Lagos, Nigeria. The [PRD gap analysis](prd-gap-analysis.md) compares the implementation with every business rule, functional requirement and acceptance criterion. In short, the database foundation largely matches the PRD, but none of the attendee, moderator or admin workflows exist yet, so most of the MVP acceptance criteria for a pilot are not met.
 
 ## What works and what is a preview
 
@@ -38,6 +38,7 @@ PRD v1.0 has been approved by the product owner but **is not yet in this reposit
 | 30 November | First organisation admin; staging Supabase project; backend suite passing against staging (PRs #3, #4) | [deployment.md](deployment.md), [staging-tests.md](staging-tests.md) |
 | 1 December | Claude Code project setup (PR #2); M0-001 repository audit (PR #5, open) | `CLAUDE.md`; the audit in [PR #5](https://github.com/devProMaleek/majlis-qa/pull/5) |
 | 5 December | M0-002: CI workflow, `cross-spawn` lockfile update, documentation alignment | This page |
+| 14 December | PRD v1.0 added to the repository; implementation compared with it | [PRD.md](PRD.md), [prd-gap-analysis.md](prd-gap-analysis.md) |
 
 ## Tests and CI
 
@@ -74,17 +75,19 @@ Details are in [design-audit.md](design-audit.md).
 
 ## Follow-up items
 
-Conflicts with the PRD can only be listed once the PRD is in the repository (F1). The items below are known gaps against the product direction in the M0 task briefs and the M0-001 audit. Each needs its own task; none is fixed here.
+The items below are the main gaps against the PRD and the M0-001 audit. The [PRD gap analysis](prd-gap-analysis.md) has the full requirement-by-requirement comparison. Each item needs its own task; none is fixed here.
 
 | ID | Follow-up | Notes |
 | --- | --- | --- |
-| F1 | Add the approved PRD verbatim as `docs/PRD.md`, point `README.md` and `CLAUDE.md` at it, then record every conflict between the implementation and the PRD | Blocked: the PRD text has not been supplied |
+| F1 | Add the approved PRD verbatim as `docs/PRD.md`, point `README.md` and `CLAUDE.md` at it, then record every conflict between the implementation and the PRD | **Resolved** on 14 December 2026: [PRD.md](PRD.md) and [prd-gap-analysis.md](prd-gap-analysis.md) |
 | F2 | Make the production event page reachable without a Vercel login while previews stay protected, or serve it another way; choose the domain the QR code will use | Audit risk H6. Decide before the attendee task |
 | F3 | Replace the sample attendee route and the `/` redirect with real event lookup before any QR code is produced | Audit risk M5 |
 | F4 | Remove the unused integration secrets from the production (and preview) runtime | Exact changes in [deployment.md](deployment.md#environment-variables). Needs separate approval; not done |
 | F5 | Resolve the development-only `minimatch` advisories (GHSA-cf2h-pxjq-68xw high, GHSA-c859-jr93-m5j4 moderate, GHSA-3924-r96c-gp9w low). Partly caused by this repository's own `overrides` entry pinning `@ts-morph/common`'s `minimatch` to 11.0.1 | Production dependencies have no findings |
-| F6 | Rebuild the attendee, moderator and admin screens to the FINAL frames | Audit risk H1 |
+| F6 | Rebuild the attendee, moderator and admin screens to the FINAL frames | Audit risk H1. Includes the desktop sidebar (PRD 12.5) and the PRD's error colour (PRD 12.1) |
 | F7 | Custom SMTP for invitations and password recovery; review CAPTCHA and admin MFA | Audit risk H4, finding D7 |
-| F8 | Decide hosting region and Supabase plan for the live event | Audit risks M1, H5 |
-| F9 | Build the missing journeys: event administration and publishing, anonymous submission with rate limits and safe retries, moderation transitions, Realtime, invitations, QR | Audit section 10 |
-| F10 | Add WebKit/Safari to the browser tests, plus monitoring, a load test and a live-event runbook | Audit risks M7, H5 |
+| F8 | Decide the hosting region and the Supabase and Vercel plans for the live event | Audit risks M1, H5. The pilot is in Lagos, and both Supabase projects are in us-east-1. Production runs on Supabase Free and Vercel Hobby |
+| F9 | Build the missing PRD milestones M2 to M5: staff management with invitations, event publishing and archiving, anonymous submission with rate limits and safe retries, moderation transitions with an audit trail, Realtime, QR codes | Audit section 10; PRD sections 8 and 16 |
+| F10 | Add WebKit/Safari to the browser tests, plus monitoring, a load test and a live-event runbook | Audit risks M7, H5. The product owner expects over 1,000 attendees per lecture (14 December 2026) |
+| F11 | Resolve three conflicts with the PRD: let assigned moderators open and close their sessions (FR-SES-005, FR-SES-006, section 11); raise the question minimum to 10 characters (FR-QST-007); check WCAG 2.2 AA rules in the accessibility tests (section 13.5) | The first two need database migrations. See the [gap analysis](prd-gap-analysis.md) |
+| F12 | Add a platform administrator role with authorised, audited access to questions (section 5.4), and document a retention and deletion policy (section 13.4; 30 days after the event is proposed) | Privileged database access is currently unrestricted and unaudited |
