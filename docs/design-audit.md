@@ -70,9 +70,22 @@ The Figma specimens assign a 100px height to primary, secondary, disabled and de
 | Dark mode is not designed | Ship the approved light theme only, independent of system theme. |
 | QR layout uses a placeholder and example hostname | Do not generate a misleading QR; stable route shape is present, QR generation awaits an actual deployed origin. |
 
+## Real attendee page (14 December 2026)
+
+Built to FINAL `12:65` (mobile) and `12:103` (desktop). The FINAL frames show only the ready-to-send state, so the other states follow ARCHIVE `1:58` and `5:21`, with copy from the KBC pilot plan.
+
+| Detail | Decision |
+| --- | --- |
+| Closed, loading, sending, sent, unsent, offline and rate-limited states are not in the FINAL frames | Closed and sent use the lecture card's style; the other messages appear under the send button. The send button reads "Try again" for a draft whose send was not confirmed, including after a reload. |
+| Button and privacy copy | "Send question" and "Anonymous. Only the moderators see your question. No account needed." replace the frames' "Submit question" and privacy line (PRD wording). |
+| Lecture details line ("Session 01 · Questions open") | The page has no session number, so it shows the lecturer's name, when set, and "Questions open". |
+| Desktop context text ("KBC 2026 • Public question page") and two subtitles | The event name appears once, beside the brand on desktop and under it on phones; one subtitle (the mobile frame's) at every width. |
+| "Accepting questions" green | Uses the darker success text colour (see "Approved adjustment"); the dot keeps the frame's green. |
+| Primary button hover | Darkens instead of lightening: white on the lighter hover blue failed text contrast (3.6:1). |
+
 ## Scope boundary
 
-Review-only links, sample fixtures and disabled actions are deliberate additions needed to make the shells inspectable. No real attendee draft is stored or sent. Production loading, success, offline/retry, auth and invitation screens must be inspected separately before implementation.
+Review-only links, sample fixtures and disabled actions are deliberate additions needed to make the shells inspectable. The previews store and send no attendee draft. Production loading, success, offline/retry, auth and invitation screens must be inspected separately before implementation.
 
 ## Backend foundation: staff sign-in
 
