@@ -1,7 +1,34 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import type { Client } from "pg";
 import { asUser, connect, fixture, ids } from "./helpers";
+
+// Waits until the backend `pid` is blocked on a lock, so a test knows the
+// competing statement really reached the lock before it releases it.
+async function waitUntilBlocked(observer: Client, pid: number) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const { rows } = await observer.query(
+      "select wait_event_type from pg_stat_activity where pid=$1",
+      [pid],
+    );
+    if (rows[0]?.wait_event_type === "Lock") return;
+    if (Date.now() > deadline)
+      throw new Error(`Backend ${pid} never waited on a lock`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+async function removeFixture(owner: Client) {
+  await owner.query(
+    "delete from public.organisations where id = any($1::uuid[])",
+    [[ids.orgA, ids.orgB]],
+  );
+  await owner.query("delete from auth.users where id = any($1::uuid[])", [
+    [ids.adminA, ids.adminB, ids.moderatorA, ids.outsider],
+  ]);
+}
 
 test("five parallel submissions from one device accept exactly three", async (t) => {
   const owner = await connect();
@@ -123,6 +150,68 @@ test("two devices behind one address cannot both take its last slot", async (t) 
       "delete from private.submission_attempts a using private.submission_limits l where a.key_hash in (sha256(l.hash_salt || convert_to($1,'UTF8')), sha256(l.hash_salt || convert_to($2,'UTF8')), sha256(l.hash_salt || convert_to($3,'UTF8')))",
       [devices[0], devices[1], address],
     );
+  }
+});
+
+test("two staff moving the same question at once: one wins, the other gets 40001", async (t) => {
+  const owner = await connect();
+  t.after(() => owner.end());
+  const first = await connect();
+  t.after(() => first.end());
+  const second = await connect();
+  t.after(() => second.end());
+  let pending: Promise<unknown> | undefined;
+  try {
+    await owner.query("begin");
+    await fixture(owner);
+    await owner.query("commit");
+    const question: string = (
+      await owner.query(
+        "select id from public.questions where body='Private SQL question A'",
+      )
+    ).rows[0].id;
+    const secondPid: number = (
+      await second.query("select pg_backend_pid() as pid")
+    ).rows[0].pid;
+    // The moderator's change holds the question row until it commits.
+    await first.query("begin");
+    await asUser(first, ids.moderatorA);
+    await first.query("select * from public.transition_question($1,0,'selected')", [
+      question,
+    ]);
+    // The admin read the same revision and acts at the same moment.
+    await second.query("begin");
+    await second.query("set local statement_timeout='5s'");
+    await asUser(second, ids.adminA);
+    pending = second
+      .query("select * from public.transition_question($1,0,'dismissed')", [
+        question,
+      ])
+      .then(
+        () => null,
+        (error: { code?: string }) => error,
+      );
+    await waitUntilBlocked(owner, secondPid);
+    await first.query("commit");
+    assert.equal(((await pending) as { code?: string } | null)?.code, "40001");
+    await second.query("rollback");
+    const stored = await owner.query(
+      "select status, revision from public.questions where id=$1",
+      [question],
+    );
+    assert.deepEqual(stored.rows, [{ status: "selected", revision: 1 }]);
+    const activity = await owner.query(
+      "select actor_id, from_status, to_status from public.question_activity where question_id=$1",
+      [question],
+    );
+    assert.deepEqual(activity.rows, [
+      { actor_id: ids.moderatorA, from_status: "new", to_status: "selected" },
+    ]);
+  } finally {
+    await first.query("rollback").catch(() => {});
+    await pending?.catch(() => {});
+    await second.query("rollback").catch(() => {});
+    await removeFixture(owner);
   }
 });
 
