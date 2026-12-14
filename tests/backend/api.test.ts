@@ -38,6 +38,8 @@ test("Data API denies anonymous reads of all private tables", async () => {
     "questions",
     "organisation_memberships",
     "moderator_assignments",
+    "question_activity",
+    "session_activity",
   ] as const) {
     const result = await anon.from(table).select("*");
     assert.equal(result.error?.code, "42501");

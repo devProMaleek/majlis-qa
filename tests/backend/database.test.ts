@@ -521,4 +521,73 @@ describe("moderator session control", () => {
       detail: "SQL Session A",
     });
   });
+
+  it("opening and closing record who did it, and an unchanged status records nothing", async () => {
+    await setStatus(ids.moderatorA, ids.sessionA, 0, "closed");
+    await setStatus(ids.adminA, ids.sessionA, 1, "open");
+    assert.deepEqual(await setStatus(ids.adminA, ids.sessionA, 2, "open"), {
+      status: "open",
+      revision: 2,
+    });
+    const { rows } = await db.query(
+      "select organisation_id, session_id, actor_id, from_status, to_status from public.session_activity where session_id=$1 order by id",
+      [ids.sessionA],
+    );
+    assert.deepEqual(rows, [
+      {
+        organisation_id: ids.orgA,
+        session_id: ids.sessionA,
+        actor_id: ids.moderatorA,
+        from_status: "open",
+        to_status: "closed",
+      },
+      {
+        organisation_id: ids.orgA,
+        session_id: ids.sessionA,
+        actor_id: ids.adminA,
+        from_status: "closed",
+        to_status: "open",
+      },
+    ]);
+  });
+
+  it("session activity is readable only by staff who can access the lecture, and nobody can write it", async () => {
+    await setStatus(ids.adminA, ids.sessionA, 0, "closed");
+    await setStatus(ids.adminA, ids.sessionA2, 0, "open");
+    async function visible(userId: string) {
+      await asUser(db, userId);
+      const { rows } = await db.query(
+        "select session_id from public.session_activity order by id",
+      );
+      await db.query("reset role");
+      return rows.map((row) => row.session_id);
+    }
+    assert.deepEqual(await visible(ids.adminA), [ids.sessionA, ids.sessionA2]);
+    assert.deepEqual(await visible(ids.moderatorA), [ids.sessionA]);
+    assert.deepEqual(await visible(ids.outsider), []);
+    assert.deepEqual(await visible(ids.adminB), []);
+    await asUser(db, null);
+    await expectSqlError(
+      db,
+      "select * from public.session_activity",
+      [],
+      "42501",
+    );
+    for (const userId of [ids.adminA, ids.moderatorA]) {
+      await asUser(db, userId);
+      await expectSqlError(
+        db,
+        "insert into public.session_activity (organisation_id,session_id,actor_id,from_status,to_status) values ($1,$2,$3,'open','closed')",
+        [ids.orgA, ids.sessionA, userId],
+        "42501",
+      );
+      await expectSqlError(
+        db,
+        "update public.session_activity set to_status='open'",
+        [],
+        "42501",
+      );
+      await expectSqlError(db, "delete from public.session_activity", [], "42501");
+    }
+  });
 });

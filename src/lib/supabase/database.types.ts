@@ -290,6 +290,45 @@ export type Database = {
           },
         ];
       };
+      session_activity: {
+        Row: {
+          actor_id: string;
+          created_at: string;
+          from_status: Database["public"]["Enums"]["session_status"];
+          id: number;
+          organisation_id: string;
+          session_id: string;
+          to_status: Database["public"]["Enums"]["session_status"];
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id: string;
+          created_at?: string;
+          from_status: Database["public"]["Enums"]["session_status"];
+          id?: never;
+          organisation_id: string;
+          session_id: string;
+          to_status: Database["public"]["Enums"]["session_status"];
+        };
+        Update: {
+          actor_id?: string;
+          created_at?: string;
+          from_status?: Database["public"]["Enums"]["session_status"];
+          id?: never;
+          organisation_id?: string;
+          session_id?: string;
+          to_status?: Database["public"]["Enums"]["session_status"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "session_activity_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "lecture_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;

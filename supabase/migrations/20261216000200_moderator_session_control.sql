@@ -2,11 +2,34 @@
 -- close question time for their own lectures. Organisation admins still can.
 -- The function keeps its signature, locking and errors. When another lecture
 -- is open, the 23505 error names it in DETAIL (PostgREST returns `details`)
--- if the caller may read that lecture.
+-- if the caller may read that lecture. PRD 13.3: every change of status is
+-- recorded with the staff member who made it.
+
+create table public.session_activity (
+  id bigint generated always as identity primary key,
+  organisation_id uuid not null,
+  session_id uuid not null references public.lecture_sessions(id) on delete cascade,
+  -- No foreign key: the record survives the removal of the staff account.
+  actor_id uuid not null,
+  from_status public.session_status not null,
+  to_status public.session_status not null,
+  created_at timestamptz not null default now()
+);
+create index session_activity_by_session on public.session_activity (session_id, created_at);
+comment on table public.session_activity is
+  'Audit trail of lecture session status changes. Written only by public.set_session_status; staff read it for sessions they can access.';
+
+alter table public.session_activity enable row level security;
+revoke all on public.session_activity from public, anon, authenticated;
+grant select on public.session_activity to authenticated;
+create policy staff_session_activity on public.session_activity for select to authenticated
+  using (private.can_access_session(session_id));
+
 create or replace function private.set_session_status(target_session_id uuid, expected_revision integer, desired_status public.session_status)
 returns public.lecture_sessions language plpgsql security definer set search_path = '' as $$
 declare
   target public.lecture_sessions;
+  previous_status public.session_status;
   open_session public.lecture_sessions;
   open_is_public boolean;
 begin
@@ -36,7 +59,10 @@ begin
       raise exception using errcode = '23505', message = 'Another session is already open';
     end if;
   end if;
+  previous_status := target.status;
   update public.lecture_sessions set status = desired_status where id = target_session_id returning * into target;
+  insert into public.session_activity (organisation_id, session_id, actor_id, from_status, to_status)
+  values (target.organisation_id, target.id, (select auth.uid()), previous_status, desired_status);
   return target;
 end;
 $$;
