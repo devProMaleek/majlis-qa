@@ -309,3 +309,103 @@ describe("attendee question submission", () => {
     assert.deepEqual(rows, [{ proname: "submit_question" }]);
   });
 });
+
+describe("attendee event lookups and short codes", () => {
+  let db: Client;
+  beforeEach(async () => {
+    db = await connect();
+    await db.query("begin");
+    await fixture(db);
+  });
+  afterEach(async () => {
+    await db.query("rollback");
+    await db.end();
+  });
+
+  async function asAnon<T>(sql: string, values: unknown[]): Promise<T> {
+    await asUser(db, null);
+    const { rows } = await db.query(sql, values);
+    await db.query("reset role");
+    return rows[0].r as T;
+  }
+  const eventState = (organisationSlug: string, eventSlug: string) =>
+    asAnon("select public.attendee_event_state($1,$2) as r", [
+      organisationSlug,
+      eventSlug,
+    ]);
+  const resolve = (code: string) =>
+    asAnon("select public.resolve_short_code($1) as r", [code]);
+
+  it("attendee_event_state returns the event and its open session to anon", async () => {
+    assert.deepEqual(await eventState("sql-org-a", "sql-event"), {
+      event: { id: ids.eventA, name: "SQL Published A", description: "" },
+      session: { id: ids.sessionA, title: "SQL Session A", lecturer_name: null },
+    });
+  });
+
+  it("attendee_event_state returns a null session when nothing is open", async () => {
+    await db.query(
+      "update public.lecture_sessions set status='closed' where id=$1",
+      [ids.sessionA],
+    );
+    assert.deepEqual(await eventState("sql-org-a", "sql-event"), {
+      event: { id: ids.eventA, name: "SQL Published A", description: "" },
+      session: null,
+    });
+  });
+
+  it("attendee_event_state returns null for unpublished, unknown or cross-organisation slugs", async () => {
+    // Event B is unpublished, and both organisations use the slug "sql-event".
+    for (const [organisationSlug, eventSlug] of [
+      ["sql-org-b", "sql-event"],
+      ["sql-org-a", "missing"],
+      ["missing", "sql-event"],
+    ])
+      assert.equal(await eventState(organisationSlug, eventSlug), null);
+  });
+
+  it("resolve_short_code is case-insensitive and ignores unpublished events", async () => {
+    await db.query("update public.events set short_code='kbc' where id=$1", [
+      ids.eventA,
+    ]);
+    await db.query("update public.events set short_code='draft' where id=$1", [
+      ids.eventB,
+    ]);
+    for (const code of ["kbc", "KBC", " kbc "])
+      assert.deepEqual(await resolve(code), {
+        organisation_slug: "sql-org-a",
+        event_slug: "sql-event",
+      });
+    for (const code of ["draft", "nope", ""])
+      assert.equal(await resolve(code), null);
+  });
+
+  it("short_code rejects reserved, malformed and duplicate codes", async () => {
+    for (const code of ["staff", "Kbc", "k b c", "-kbc"])
+      await expectSqlError(
+        db,
+        "update public.events set short_code=$1 where id=$2",
+        [code, ids.eventA],
+        "23514",
+      );
+    await db.query("update public.events set short_code='kbc' where id=$1", [
+      ids.eventA,
+    ]);
+    await expectSqlError(
+      db,
+      "update public.events set short_code='kbc' where id=$1",
+      [ids.eventB],
+      "23505",
+    );
+  });
+
+  it("organisation admins cannot set short codes through the Data API grants", async () => {
+    await asUser(db, ids.adminA);
+    await expectSqlError(
+      db,
+      "update public.events set short_code='mine' where id=$1",
+      [ids.eventA],
+      "42501",
+    );
+  });
+});
