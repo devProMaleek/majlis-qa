@@ -11,7 +11,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: { default: "Majlis Q&A", template: "%s · Majlis Q&A" },
   description:
-    "Private questions for meaningful learning. Majlis Q&A application-shell preview.",
+    "Anonymous questions for live Islamic lectures, seen only by the event's moderators.",
   robots: { index: false, follow: false },
 };
 

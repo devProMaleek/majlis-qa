@@ -402,3 +402,50 @@ test("question text is shown as typed, never as markup", async ({ page }) => {
   );
   expect(stored.rows).toEqual([{ count: 1 }]);
 });
+
+test("the home page explains how to ask and links staff sign-in", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(
+    page.getByText("Scan the QR code at your event to ask a question."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Staff sign in" }),
+  ).toHaveAttribute("href", "/auth/sign-in");
+});
+
+test("short codes redirect regardless of case", async ({ page }) => {
+  for (const code of ["/practice", "/PRACTICE", "/Practice"]) {
+    await page.goto(code);
+    await expect(page).toHaveURL(/\/e\/dcl\/moderator-practice$/);
+    await expect(
+      page.getByText("Practice Lecture 1", { exact: true }),
+    ).toBeVisible();
+  }
+  for (const code of ["/no-such-code", "/kbc-2026", "/practice-"]) {
+    await page.goto(code);
+    await expect(
+      page.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible();
+  }
+});
+
+test("the real attendee page has no review navigation", async ({ page }) => {
+  for (const path of [eventPage, "/"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Preview navigation" }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Previews" })).toHaveCount(0);
+  }
+  await page.goto("/preview/attendee");
+  await expect(page.getByText("Design preview")).toBeVisible();
+  const menu = page.getByRole("button", { name: "Previews", exact: true });
+  if (await menu.isVisible()) await menu.click();
+  await expect(
+    page.getByRole("navigation", { name: "Preview navigation" }),
+  ).toBeVisible();
+});
