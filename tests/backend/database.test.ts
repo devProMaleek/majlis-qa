@@ -350,7 +350,7 @@ describe("PostgreSQL tenant boundaries and grants", () => {
       "23505",
     );
   });
-  it("allows checked admin transitions and rejects stale/foreign/moderator transitions", async () => {
+  it("allows checked admin transitions and rejects stale/foreign/unassigned transitions", async () => {
     await asUser(db, ids.adminA);
     await expectSqlError(
       db,
@@ -376,12 +376,218 @@ describe("PostgreSQL tenant boundaries and grants", () => {
       [ids.sessionB],
       "42501",
     );
+    // moderatorA is assigned to session A only.
     await asUser(db, ids.moderatorA);
     await expectSqlError(
       db,
-      "select public.set_session_status($1,1,'open')",
+      "select public.set_session_status($1,1,'closed')",
+      [ids.sessionA2],
+      "42501",
+    );
+  });
+});
+
+describe("moderator session control", () => {
+  let db: Client;
+  beforeEach(async () => {
+    db = await connect();
+    await db.query("begin");
+    await fixture(db);
+  });
+  afterEach(async () => {
+    await db.query("rollback");
+    await db.end();
+  });
+
+  async function setStatus(
+    userId: string,
+    sessionId: string,
+    revision: number,
+    status: string,
+  ) {
+    await asUser(db, userId);
+    const { rows } = await db.query(
+      "select * from public.set_session_status($1,$2,$3)",
+      [sessionId, revision, status],
+    );
+    await db.query("reset role");
+    return { status: rows[0].status, revision: rows[0].revision };
+  }
+
+  it("an assigned moderator can open and close their session", async () => {
+    assert.deepEqual(await setStatus(ids.moderatorA, ids.sessionA, 0, "closed"), {
+      status: "closed",
+      revision: 1,
+    });
+    assert.deepEqual(await setStatus(ids.moderatorA, ids.sessionA, 1, "open"), {
+      status: "open",
+      revision: 2,
+    });
+  });
+
+  it("an assigned moderator cannot change a session they are not assigned to", async () => {
+    await asUser(db, ids.moderatorA);
+    for (const status of ["open", "closed"])
+      await expectSqlError(
+        db,
+        "select public.set_session_status($1,0,$2)",
+        [ids.sessionA2, status],
+        "42501",
+      );
+  });
+
+  it("opening a second session fails with the open lecture's title in the detail", async () => {
+    await asUser(db, ids.adminA);
+    await db.query("savepoint second_open");
+    const error = await db
+      .query("select public.set_session_status($1,0,'open')", [ids.sessionA2])
+      .then(
+        () => null,
+        (caught: { code?: string; detail?: string }) => caught,
+      );
+    await db.query("rollback to savepoint second_open");
+    assert.equal(error?.code, "23505");
+    assert.equal(error?.detail, "SQL Session A");
+  });
+
+  it("can_moderate_session is true for assigned moderators and admins, false for outsiders, other organisations and unknown ids", async () => {
+    for (const [userId, sessionId, expected] of [
+      [ids.moderatorA, ids.sessionA, true],
+      [ids.adminA, ids.sessionA, true],
+      [ids.adminA, ids.sessionA2, true],
+      [ids.moderatorA, ids.sessionA2, false],
+      [ids.outsider, ids.sessionA, false],
+      [ids.adminB, ids.sessionA, false],
+      [ids.adminA, ids.sessionB, false],
+      [ids.adminA, "40000000-0000-4000-8000-000000000099", false],
+    ] as const) {
+      await asUser(db, userId);
+      const { rows } = await db.query(
+        "select public.can_moderate_session($1) as allowed",
+        [sessionId],
+      );
+      assert.equal(rows[0].allowed, expected, `${userId} on ${sessionId}`);
+    }
+    await asUser(db, null);
+    await expectSqlError(
+      db,
+      "select public.can_moderate_session($1)",
       [ids.sessionA],
       "42501",
     );
+  });
+
+  it("the open lecture's title is withheld from a caller who cannot read that lecture", async () => {
+    // moderatorA moves from lecture A to A2 and the event is unpublished, so
+    // lecture A is no longer readable to them.
+    await db.query("update public.events set published_at=null where id=$1", [
+      ids.eventA,
+    ]);
+    await db.query(
+      "delete from public.moderator_assignments where session_id=$1 and user_id=$2",
+      [ids.sessionA, ids.moderatorA],
+    );
+    await db.query(
+      "insert into public.moderator_assignments (organisation_id,session_id,user_id) values ($1,$2,$3)",
+      [ids.orgA, ids.sessionA2, ids.moderatorA],
+    );
+    async function conflict(userId: string) {
+      await asUser(db, userId);
+      await db.query("savepoint conflict");
+      const error = await db
+        .query("select public.set_session_status($1,0,'open')", [ids.sessionA2])
+        .then(
+          () => null,
+          (caught: { code?: string; detail?: string }) => caught,
+        );
+      await db.query("rollback to savepoint conflict");
+      await db.query("reset role");
+      return { code: error?.code, detail: error?.detail };
+    }
+    assert.deepEqual(await conflict(ids.moderatorA), {
+      code: "23505",
+      detail: undefined,
+    });
+    assert.deepEqual(await conflict(ids.adminA), {
+      code: "23505",
+      detail: "SQL Session A",
+    });
+    // An open lecture of a published event is public, so its title is shown.
+    await db.query("update public.events set published_at=now() where id=$1", [
+      ids.eventA,
+    ]);
+    assert.deepEqual(await conflict(ids.moderatorA), {
+      code: "23505",
+      detail: "SQL Session A",
+    });
+  });
+
+  it("opening and closing record who did it, and an unchanged status records nothing", async () => {
+    await setStatus(ids.moderatorA, ids.sessionA, 0, "closed");
+    await setStatus(ids.adminA, ids.sessionA, 1, "open");
+    assert.deepEqual(await setStatus(ids.adminA, ids.sessionA, 2, "open"), {
+      status: "open",
+      revision: 2,
+    });
+    const { rows } = await db.query(
+      "select organisation_id, session_id, actor_id, from_status, to_status from public.session_activity where session_id=$1 order by id",
+      [ids.sessionA],
+    );
+    assert.deepEqual(rows, [
+      {
+        organisation_id: ids.orgA,
+        session_id: ids.sessionA,
+        actor_id: ids.moderatorA,
+        from_status: "open",
+        to_status: "closed",
+      },
+      {
+        organisation_id: ids.orgA,
+        session_id: ids.sessionA,
+        actor_id: ids.adminA,
+        from_status: "closed",
+        to_status: "open",
+      },
+    ]);
+  });
+
+  it("session activity is readable only by staff who can access the lecture, and nobody can write it", async () => {
+    await setStatus(ids.adminA, ids.sessionA, 0, "closed");
+    await setStatus(ids.adminA, ids.sessionA2, 0, "open");
+    async function visible(userId: string) {
+      await asUser(db, userId);
+      const { rows } = await db.query(
+        "select session_id from public.session_activity order by id",
+      );
+      await db.query("reset role");
+      return rows.map((row) => row.session_id);
+    }
+    assert.deepEqual(await visible(ids.adminA), [ids.sessionA, ids.sessionA2]);
+    assert.deepEqual(await visible(ids.moderatorA), [ids.sessionA]);
+    assert.deepEqual(await visible(ids.outsider), []);
+    assert.deepEqual(await visible(ids.adminB), []);
+    await asUser(db, null);
+    await expectSqlError(
+      db,
+      "select * from public.session_activity",
+      [],
+      "42501",
+    );
+    for (const userId of [ids.adminA, ids.moderatorA]) {
+      await asUser(db, userId);
+      await expectSqlError(
+        db,
+        "insert into public.session_activity (organisation_id,session_id,actor_id,from_status,to_status) values ($1,$2,$3,'open','closed')",
+        [ids.orgA, ids.sessionA, userId],
+        "42501",
+      );
+      await expectSqlError(
+        db,
+        "update public.session_activity set to_status='open'",
+        [],
+        "42501",
+      );
+      await expectSqlError(db, "delete from public.session_activity", [], "42501");
+    }
   });
 });

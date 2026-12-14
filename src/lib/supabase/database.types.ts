@@ -200,6 +200,48 @@ export type Database = {
         };
         Relationships: [];
       };
+      question_activity: {
+        Row: {
+          actor_id: string;
+          created_at: string;
+          from_status: Database["public"]["Enums"]["question_status"];
+          id: number;
+          organisation_id: string;
+          question_id: string;
+          session_id: string;
+          to_status: Database["public"]["Enums"]["question_status"];
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id: string;
+          created_at?: string;
+          from_status: Database["public"]["Enums"]["question_status"];
+          id?: never;
+          organisation_id: string;
+          question_id: string;
+          session_id: string;
+          to_status: Database["public"]["Enums"]["question_status"];
+        };
+        Update: {
+          actor_id?: string;
+          created_at?: string;
+          from_status?: Database["public"]["Enums"]["question_status"];
+          id?: never;
+          organisation_id?: string;
+          question_id?: string;
+          session_id?: string;
+          to_status?: Database["public"]["Enums"]["question_status"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "question_activity_question_id_fkey";
+            columns: ["question_id"];
+            isOneToOne: false;
+            referencedRelation: "questions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       questions: {
         Row: {
           body: string;
@@ -248,6 +290,45 @@ export type Database = {
           },
         ];
       };
+      session_activity: {
+        Row: {
+          actor_id: string;
+          created_at: string;
+          from_status: Database["public"]["Enums"]["session_status"];
+          id: number;
+          organisation_id: string;
+          session_id: string;
+          to_status: Database["public"]["Enums"]["session_status"];
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id: string;
+          created_at?: string;
+          from_status: Database["public"]["Enums"]["session_status"];
+          id?: never;
+          organisation_id: string;
+          session_id: string;
+          to_status: Database["public"]["Enums"]["session_status"];
+        };
+        Update: {
+          actor_id?: string;
+          created_at?: string;
+          from_status?: Database["public"]["Enums"]["session_status"];
+          id?: never;
+          organisation_id?: string;
+          session_id?: string;
+          to_status?: Database["public"]["Enums"]["session_status"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "session_activity_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "lecture_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -256,6 +337,10 @@ export type Database = {
       attendee_event_state: {
         Args: { event_slug: string; organisation_slug: string };
         Returns: Json;
+      };
+      can_moderate_session: {
+        Args: { target_session_id: string };
+        Returns: boolean;
       };
       resolve_short_code: { Args: { code: string }; Returns: Json };
       set_session_status: {
@@ -291,6 +376,31 @@ export type Database = {
           target_session_id: string;
         };
         Returns: Json;
+      };
+      transition_question: {
+        Args: {
+          desired_status: Database["public"]["Enums"]["question_status"];
+          expected_revision: number;
+          target_question_id: string;
+        };
+        Returns: {
+          body: string;
+          created_at: string;
+          event_id: string;
+          id: string;
+          organisation_id: string;
+          revision: number;
+          session_id: string;
+          status: Database["public"]["Enums"]["question_status"];
+          submission_id: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "questions";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
       };
     };
     Enums: {
