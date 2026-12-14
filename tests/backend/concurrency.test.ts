@@ -55,6 +55,77 @@ test("five parallel submissions from one device accept exactly three", async (t)
   }
 });
 
+test("two devices behind one address cannot both take its last slot", async (t) => {
+  const owner = await connect();
+  t.after(() => owner.end());
+  const first = await connect();
+  t.after(() => first.end());
+  const second = await connect();
+  t.after(() => second.end());
+  const address = "192.0.2.50";
+  const devices = [randomUUID(), randomUUID()];
+  const send = (client: typeof first, device: string, body: string) =>
+    client
+      .query("select public.submit_question($1,$2,$3,$4) as r", [
+        ids.sessionA,
+        randomUUID(),
+        device,
+        body,
+      ])
+      .then(({ rows }) => rows[0].r.result as string);
+  let secondResult: Promise<string> | undefined;
+  try {
+    await owner.query("begin");
+    await fixture(owner);
+    await owner.query(
+      "update private.submission_limits set address_header='x-test-client', address_limit=1",
+    );
+    await owner.query("commit");
+    for (const client of [first, second]) {
+      await client.query("begin");
+      await client.query("set local statement_timeout='5s'");
+      await client.query("select set_config('request.headers',$1,true)", [
+        JSON.stringify({ "x-test-client": address }),
+      ]);
+      await asUser(client, null);
+    }
+    // The first device takes the address's only slot and stays uncommitted.
+    assert.equal(
+      await send(first, devices[0], "Shared address question 1"),
+      "accepted",
+    );
+    let secondSettled = false;
+    secondResult = send(second, devices[1], "Shared address question 2");
+    void secondResult.finally(() => {
+      secondSettled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // The second device must wait for the first rather than count stale attempts.
+    assert.equal(secondSettled, false);
+    await first.query("commit");
+    assert.equal(await secondResult, "rate_limited");
+    await second.query("commit");
+  } finally {
+    await first.query("rollback").catch(() => {});
+    await secondResult?.catch(() => {});
+    await second.query("rollback").catch(() => {});
+    await owner.query(
+      "update private.submission_limits set address_header=null, address_limit=600",
+    );
+    await owner.query(
+      "delete from public.organisations where id = any($1::uuid[])",
+      [[ids.orgA, ids.orgB]],
+    );
+    await owner.query("delete from auth.users where id = any($1::uuid[])", [
+      [ids.adminA, ids.adminB, ids.moderatorA, ids.outsider],
+    ]);
+    await owner.query(
+      "delete from private.submission_attempts a using private.submission_limits l where a.key_hash in (sha256(l.hash_salt || convert_to($1,'UTF8')), sha256(l.hash_salt || convert_to($2,'UTF8')), sha256(l.hash_salt || convert_to($3,'UTF8')))",
+      [devices[0], devices[1], address],
+    );
+  }
+});
+
 test("competing admin activations leave exactly one open session", async (t) => {
   const owner = await connect();
   t.after(() => owner.end());

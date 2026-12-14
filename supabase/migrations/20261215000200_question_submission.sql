@@ -98,6 +98,9 @@ begin
   client_address := private.request_client_address();
   if client_address is not null then
     address_key := sha256(limits.hash_salt || convert_to(client_address, 'UTF8'));
+    -- Devices behind one address serialise here, so two of them cannot both
+    -- take its last slot. Always taken after the device lock: no deadlock.
+    perform pg_advisory_xact_lock(hashtextextended('submit-address:' || encode(address_key, 'hex'), 0));
     select count(*), min(a.accepted_at) into recent_count, oldest_recent
     from private.submission_attempts a
     where a.kind = 'address' and a.key_hash = address_key and a.accepted_at > now() - limits.address_window;
