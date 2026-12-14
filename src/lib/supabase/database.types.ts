@@ -275,6 +275,15 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      submit_question: {
+        Args: {
+          client_device_id: string;
+          client_submission_id: string;
+          question_body: string;
+          target_session_id: string;
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       question_status: "new" | "selected" | "answered" | "dismissed";
