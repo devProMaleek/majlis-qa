@@ -13,9 +13,9 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 | Staff sign-in (`/auth/sign-in`), session refresh, sign-out | Real. Supabase Auth with email and password; public sign-up is off. |
 | Staff page (`/staff`) | Real, read-only. Shows the signed-in user's organisation memberships and assigned sessions through RLS. |
 | Database: organisations, memberships, events, lecture sessions, moderator assignments, questions | Real schema with grants and RLS on every table. Organisations and organisation admins can only be created with privileged SQL. An organisation admin can create and edit events and lecture sessions through the Data API (grants and RLS allow it, and the backend tests cover it), but there is no admin UI for it. |
-| Opening and closing a lecture session | Database function only (`set_session_status`, for organisation admins and the lecture's assigned moderators, one open session per event). No UI calls it. Moderator access is not yet applied to staging or production. |
+| Opening and closing a lecture session | Database function only (`set_session_status`, for organisation admins and the lecture's assigned moderators, one open session per event). Each change is recorded in `session_activity`. No UI calls it. Moderator access and the audit trail are not yet applied to staging or production. |
 | Question submission | Database functions only (`submit_question`, `attendee_event_state`, `resolve_short_code`): rate limited, with safe retries. No page calls them, and they are not yet applied to staging or production. |
-| Moderation actions | Database function only (`transition_question`), with an audit trail in `question_activity` and private Realtime signals that only the lecture's staff can receive. No UI calls it, and it is not yet applied to staging or production. |
+| Moderation actions | Database function only (`transition_question`), with an audit trail in `question_activity` and private Realtime signals for the lecture's staff. Realtime checks that access when a client joins and when its access token refreshes, so a moderator removed from a lecture can receive its content-free signals for up to an hour. No UI calls it, and it is not yet applied to staging or production. |
 | Attendee page (`/e/[organisationSlug]/[eventSlug]`) | **Non-functional preview.** Only the hardcoded sample `dcl/kbc-2026` resolves, the submit button is disabled and nothing is sent. `/` redirects to it. |
 | Moderator and admin screens (`/preview/moderator`, `/preview/admin`, `/preview/design-system`) | Previews with invented sample data and disabled actions. |
 | Staff invitations, publishing, QR codes | Not implemented. |
@@ -47,7 +47,7 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 | Suite | Command | Where it runs |
 | --- | --- | --- |
 | Unit (26 tests) | `npm run test:unit` | Locally and in CI |
-| Backend (67 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
+| Backend (70 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
 | Backend against hosted staging | `npm run test:backend:staging` | By hand only; needs staging credentials (see [staging-tests.md](staging-tests.md)) |
 | Browser (68 runs: 17 tests at 4 Chromium viewport widths) | `npm run test:e2e` | Locally and in CI |
 | Lint, typecheck, production build | `npm run lint`, `npm run typecheck`, `npm run build` | Locally and in CI |
