@@ -16,7 +16,7 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 | Opening and closing a lecture session | Database function only (`set_session_status`, for organisation admins and the lecture's assigned moderators, one open session per event). Each change is recorded in `session_activity`. No UI calls it. Moderator access and the audit trail are applied to staging (14 December) but not yet to production. |
 | Question submission | Database functions (`submit_question`, `attendee_event_state`, `resolve_short_code`): rate limited, with safe retries. The attendee page and short addresses call them. They are applied to staging (14 December) but not yet to production. |
 | Moderation actions | Database function only (`transition_question`), with an audit trail in `question_activity` and private Realtime signals for the lecture's staff. Realtime checks that access when a client joins and when its access token refreshes, so a moderator removed from a lecture can receive its content-free signals for up to an hour. No UI calls it. It is applied to staging (14 December) but not yet to production. |
-| Attendee page (`/e/[organisationSlug]/[eventSlug]`) | Real, built to the FINAL frames `12:65` and `12:103`. Reads the published event and its open lecture from the database, checks for a newly opened lecture every 15 seconds and when the attendee returns to the page, and sends questions anonymously. It confirms only after the database stores the question, keeps the draft on the device after a failed or unconfirmed send, and retries with the same submission ID. It shows sending, sent, too short, unsent, offline, rate-limited and closed states. Unknown and unpublished events show the not-found page. Sending a kept draft to a newly opened lecture is not built yet. |
+| Attendee page (`/e/[organisationSlug]/[eventSlug]`) | Real, built to the FINAL frames `12:65` and `12:103`. Reads the published event and its open lecture from the database, checks for a newly opened lecture every 15 seconds and when the attendee returns to the page, and sends questions anonymously. It confirms only after the database stores the question, keeps the draft on the device after a failed or unconfirmed send, and retries with the same submission ID. It shows sending, sent, too short, unconfirmed, offline, rate-limited, closed and unavailable states; a saved draft stays visible and can be sent while the lecture check fails. Unknown and unpublished events show the not-found page. Sending a kept draft to a newly opened lecture is not built yet. |
 | Home page (`/`) and short addresses (`/[shortCode]`) | Real. `/` explains how to reach an event and links staff sign-in; it no longer redirects. A short code such as `/practice` redirects to its published event, in any letter case. |
 | Attendee sample (`/preview/attendee`) | The original sample screen, kept with the other previews. Nothing is sent. |
 | Moderator and admin screens (`/preview/moderator`, `/preview/admin`, `/preview/design-system`) | Previews with invented sample data and disabled actions. |
@@ -49,10 +49,10 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 
 | Suite | Command | Where it runs |
 | --- | --- | --- |
-| Unit (43 tests) | `npm run test:unit` | Locally and in CI |
+| Unit (45 tests) | `npm run test:unit` | Locally and in CI |
 | Backend (71 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
 | Backend against hosted staging | `npm run test:backend:staging` | By hand only; needs staging credentials (see [staging-tests.md](staging-tests.md)) |
-| Browser (143 runs: 32 tests at 4 Chromium viewport widths, plus the 15 attendee tests on WebKit as an iPhone 13). Axe checks WCAG 2.2 AA rules | `npm run test:e2e` | Locally and in CI |
+| Browser (153 runs: 34 tests at 4 Chromium viewport widths, plus the 17 attendee tests on WebKit as an iPhone 13). Axe checks WCAG 2.2 AA rules | `npm run test:e2e` | Locally and in CI |
 | Lint, typecheck, production build | `npm run lint`, `npm run typecheck`, `npm run build` | Locally and in CI |
 
 **CI** (`.github/workflows/ci.yml`) runs on every pull request to `main`, in two jobs:

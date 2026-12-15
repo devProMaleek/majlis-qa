@@ -76,7 +76,7 @@ Built to FINAL `12:65` (mobile) and `12:103` (desktop). The FINAL frames show on
 
 | Detail | Decision |
 | --- | --- |
-| Closed, loading, sending, sent, unsent, offline and rate-limited states are not in the FINAL frames | Closed and sent use the lecture card's style; the other messages appear under the send button. The send button reads "Try again" for a draft whose send was not confirmed, including after a reload. |
+| Closed, loading, sending, sent, unsent, offline and rate-limited states are not in the FINAL frames | Closed and sent use the lecture card's style; the other messages appear under the send button. The send button reads "Try again" for a draft whose send was not confirmed, including after a reload. A lost reply says "We couldn't confirm that your question was sent" rather than "wasn't sent", because the question may have been stored. |
 | Button and privacy copy | "Send question" and "Anonymous. Only the moderators see your question. No account needed." replace the frames' "Submit question" and privacy line (PRD wording). |
 | Lecture details line ("Session 01 · Questions open") | The page has no session number, so it shows the lecturer's name, when set, and "Questions open". |
 | Desktop context text ("KBC 2026 • Public question page") and two subtitles | The event name appears once, beside the brand on desktop and under it on phones; one subtitle (the mobile frame's) at every width. |
