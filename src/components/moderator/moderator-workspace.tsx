@@ -124,7 +124,11 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
   const [filter, setFilter] = useState<Filter>("new");
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [pendingId, setPendingId] = useState<string | null>(null);
+  // Questions with an action waiting for the database, so one cannot be
+  // sent twice while actions on other questions stay available.
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [notice, setNotice] = useState<string | null>(null);
 
   const counts = countByStatus(questions);
@@ -146,11 +150,15 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
 
   async function act(question: ModerationQuestion, action: QuestionAction) {
     setNotice(null);
-    setPendingId(question.id);
+    setPendingIds((ids) => new Set(ids).add(question.id));
     try {
       setNotice(await transition(question, action));
     } finally {
-      setPendingId(null);
+      setPendingIds((ids) => {
+        const next = new Set(ids);
+        next.delete(question.id);
+        return next;
+      });
     }
   }
 
@@ -286,7 +294,7 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
                       question={question}
                       meta={metaFor(question)}
                       open={question.id === openId}
-                      actionsDisabled={!canAct || pendingId === question.id}
+                      actionsDisabled={!canAct || pendingIds.has(question.id)}
                       onOpen={() => setOpenId(question.id)}
                       onAction={(action) => void act(question, action)}
                     />
@@ -296,7 +304,10 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
               <QuestionDetail
                 question={openQuestion}
                 meta={openQuestion && metaFor(openQuestion)}
-                actionsDisabled={!canAct || pendingId === openQuestion?.id}
+                actionsDisabled={
+                  !canAct ||
+                  (openQuestion !== undefined && pendingIds.has(openQuestion.id))
+                }
                 onAction={(action) => openQuestion && void act(openQuestion, action)}
               />
             </div>

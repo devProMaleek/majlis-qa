@@ -4,6 +4,7 @@ import {
   type Browser,
   type Locator,
   type Page,
+  type Route,
   type WebSocketRoute,
 } from "@playwright/test";
 import { Client } from "pg";
@@ -416,6 +417,48 @@ test("the newest questions stay listed in a lecture with over 1,000", async ({
     ]);
     await db.end();
   }
+});
+
+test("an action waiting for the database blocks only its own question", async ({
+  page,
+  browser,
+}) => {
+  const word = token();
+  const first = `${word} first`;
+  const second = `${word} second`;
+  await sendAsAttendee(
+    browser,
+    `Is wudu needed to hold a mushaf? ${first}`,
+    `Can we pray wearing shoes? ${second}`,
+  );
+  await openModeratorScreen(page);
+  await search(page, word);
+  const held: Route[] = [];
+  await page.route("**/rest/v1/rpc/transition_question", (route) => {
+    held.push(route);
+  });
+  const select = async (text: string) =>
+    (await actionsFor(page, text)).getByRole("button", {
+      name: "Select",
+      exact: true,
+    });
+
+  await (await select(first)).click();
+  await expect.poll(() => held.length).toBe(1);
+  await (await select(second)).click();
+  await expect.poll(() => held.length).toBe(2);
+  // The first question's action is still waiting, so it cannot be sent twice.
+  await expect(await select(first)).toBeDisabled();
+
+  // The first reply arrives; the second question is still waiting.
+  await held[0].continue();
+  await expect(questionCard(page, first)).toBeHidden();
+  await expect(await select(second)).toBeDisabled();
+  await held[1].continue();
+  await expect(questionCard(page, second)).toBeHidden();
+  await showFilter(page, "Selected");
+  for (const text of [first, second])
+    await expect(questionCard(page, text)).toBeVisible();
 });
 
 test("a change whose reply is lost is not reported as unsaved", async ({
