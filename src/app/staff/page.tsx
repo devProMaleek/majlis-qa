@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { loadStaffWorkspace } from "@/lib/auth/access";
+import { loadStaffWorkspace, type ModeratedSession } from "@/lib/auth/access";
 import { SignOutForm } from "@/components/auth/sign-out-form";
+import { SessionStatusBadge } from "@/components/moderator/session-status-badge";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardDescription,
@@ -18,6 +20,41 @@ import {
 } from "@/components/ui/empty";
 
 export const metadata: Metadata = { title: "Staff workspace" };
+
+function LectureCard({ lecture }: { lecture: ModeratedSession }) {
+  const titleId = `lecture-${lecture.id}`;
+  return (
+    <Card>
+      <CardHeader className="gap-3">
+        <CardTitle>
+          <h3 id={titleId} dir="auto">
+            {lecture.title}
+          </h3>
+        </CardTitle>
+        <CardDescription>
+          <span dir="auto">{lecture.eventName}</span>
+          {lecture.lecturerName ? (
+            <>
+              {" · "}
+              <span dir="auto">{lecture.lecturerName}</span>
+            </>
+          ) : null}
+        </CardDescription>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SessionStatusBadge status={lecture.status} />
+          <Button asChild size="sm">
+            <Link
+              href={`/staff/sessions/${lecture.id}`}
+              aria-describedby={titleId}
+            >
+              Moderate
+            </Link>
+          </Button>
+        </div>
+      </CardHeader>
+    </Card>
+  );
+}
 
 async function StaffWorkspace() {
   const workspace = await loadStaffWorkspace();
@@ -42,6 +79,25 @@ async function StaffWorkspace() {
         </Empty>
       ) : (
         <>
+          <section
+            aria-labelledby="lectures-heading"
+            className="flex flex-col gap-3"
+          >
+            <h2 id="lectures-heading" className="section-title">
+              Your lectures
+            </h2>
+            {workspace.lectures.length ? (
+              <ul className="flex flex-col gap-3">
+                {workspace.lectures.map((lecture) => (
+                  <li key={lecture.id}>
+                    <LectureCard lecture={lecture} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="body-copy">You have no lectures to moderate yet.</p>
+            )}
+          </section>
           <section
             aria-labelledby="organisations-heading"
             className="flex flex-col gap-3"
@@ -69,36 +125,8 @@ async function StaffWorkspace() {
               </Card>
             ))}
           </section>
-          <section
-            aria-labelledby="assignments-heading"
-            className="flex flex-col gap-3"
-          >
-            <h2 id="assignments-heading" className="section-title">
-              Assigned sessions
-            </h2>
-            {workspace.assignments.length ? (
-              workspace.assignments.map((assignment) => (
-                <Card key={assignment.session_id}>
-                  <CardHeader>
-                    <CardTitle>
-                      <h3>{assignment.lecture_sessions.title}</h3>
-                    </CardTitle>
-                    <CardDescription>
-                      {assignment.lecture_sessions.events.name}
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
-              ))
-            ) : (
-              <p className="body-copy">No moderator session assignments.</p>
-            )}
-          </section>
         </>
       )}
-      <p className="body-copy">
-        This workspace verifies your current staff access. Question submission
-        and moderation actions remain unavailable.
-      </p>
       <Link className="review-link w-fit" href="/preview/admin">
         Open design previews
       </Link>

@@ -2,13 +2,15 @@
 
 Compares the implementation with [PRD v1.0](PRD.md) as of 14 December 2026: `main` plus PR #6, with both migrations (`supabase/migrations/`) and the screens under `src/`. It records discrepancies only; nothing here has been implemented. Requirement IDs (BR, FR, AC) are the PRD's own.
 
-Updated 14 December 2026 for the attendee page (PR C): the public question submission (FR-QST) rows, the three resolved conflicts in the summary, and the accessibility row. The other rows still describe `main` plus PR #6.
+Updated 14 December 2026 for the attendee page (PR C): the public question submission (FR-QST) rows, the three resolved conflicts in the summary, and the accessibility row.
+
+Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 and BR-020, the moderation (FR-MOD) rows, the moderator role, Question Activity, the moderator screen, Realtime, M5 and AC-011 to AC-014. The other rows still describe `main` plus PR #6.
 
 ## Summary
 
 - **Matches the PRD:** the data model's core entities, tenant isolation, one open session per event, the session and question status values, manual session state changes protected against conflicting requests, staff-only question reads, disabled public sign-up, the visual tokens and Inter typography.
-- **Prepared in the database but not usable yet:** idempotent submission (`submission_id`), question length bounds, conditional moderation updates (`revision`), event and session creation by organisation admins through the Data API.
-- **Missing:** everything attendees, moderators and admins use during an event. That covers question submission, rate limits, moderation actions and their audit trail, Realtime, publishing and archiving, invitations, staff management, QR codes, the platform administrator role, retention, monitoring and load testing.
+- **Prepared in the database but not usable yet:** event and session creation by organisation admins through the Data API, and opening and closing sessions (`set_session_status`); no screen calls them.
+- **Missing:** reading mode, the admin screens (publishing and archiving, invitations, staff management, opening and closing sessions), QR codes, the platform administrator role, retention, monitoring and load testing.
 - **Conflicts to resolve:**
   - ~~Moderators cannot open or close sessions, although the PRD lets assigned moderators do so.~~ Resolved: assigned moderators can (PR #8).
   - ~~The database accepts 1-character questions, while the PRD minimum is 10.~~ Resolved: the minimum is 10 (PR #7).
@@ -32,8 +34,8 @@ Updated 14 December 2026 for the attendee page (PR C): the public question submi
 | BR-012 to BR-014 Questions private and tenant-isolated | Met for the Data API | Anonymous and outsider reads are denied; admins see their organisation's questions; moderators see only assigned sessions (`database.test.ts`, `api.test.ts`). |
 | BR-015, BR-016 Durable persistence; no duplicates on retry | Partly | `unique (session_id, submission_id)` exists. No submission endpoint exists to confirm persistence or replay safely. |
 | BR-017, BR-018 Closing and reopening keep questions | Met by design | Status changes never touch questions, and a closed session can be reopened. Not covered by a test that includes questions. |
-| BR-019 Moderator status changes persisted and validated | Not met | No moderation updates exist; direct writes to `questions` are denied (`database.test.ts`). |
-| BR-020 Realtime is not the authoritative store | Not applicable yet | No Realtime. |
+| BR-019 Moderator status changes persisted and validated | Met | `transition_question` allows only the section 9 changes, checks the expected revision and records each change; direct writes to `questions` are denied (`moderation.test.ts`, `database.test.ts`). |
+| BR-020 Realtime is not the authoritative store | Met | Realtime signals carry only a question ID and revision. The moderator screen reads questions from the database after each signal, when it joins, every 30 seconds, when the tab becomes visible and when the network returns. |
 
 ## Functional requirements
 
@@ -83,24 +85,24 @@ Updated 14 December 2026 for the attendee page (PR C): the public question submi
 
 | Requirement | State | Notes |
 | --- | --- | --- |
-| FR-MOD-001 View questions for authorised sessions | Partly | RLS allows the reads (tested). The moderator screen is a preview with invented questions. |
-| FR-MOD-002, FR-MOD-012, FR-MOD-013 Live updates, connection status, reconciliation | Not met | No Realtime. The preview shows a "Not connected" badge. |
-| FR-MOD-003, FR-MOD-004, FR-MOD-006 Filters, search, selected queue | Preview only | `/preview/moderator` filters sample questions by status, including a Selected tab, and searches their text and ID. |
-| FR-MOD-011 Reading mode | Not met | The preview only describes reading mode; its "Open reading mode" button is disabled. |
-| FR-MOD-005, FR-MOD-007 to FR-MOD-010 Select, answer, dismiss, restore, reopen | Not met | The four status values match the PRD. No transition function enforces the section 9 table, and direct updates are denied. |
-| FR-MOD-014 No silent overwrites | Partly | `questions.revision` increments on every update, ready for conditional updates. Nothing uses it yet. |
-| FR-MOD-015 Audit trail | Not met | No Question Activity table. |
+| FR-MOD-001 View questions for authorised sessions | Met | `/staff/sessions/{id}` opens only for the lecture's assigned moderators and its organisation's admins; RLS limits the reads (`auth.spec.ts`, backend tests). |
+| FR-MOD-002, FR-MOD-012, FR-MOD-013 Live updates, connection status, reconciliation | Met | New questions appear within seconds without a reload. The screen shows Live, Connecting, Reconnecting or Offline and the last update time, and reads the list again after reconnecting (`moderator.spec.ts`). |
+| FR-MOD-003, FR-MOD-004, FR-MOD-006 Filters, search, selected queue | Met | Status filters with counts (All, New, Selected, Answered, Dismissed) and a search of question text. The Selected filter lists questions in the order they were selected. |
+| FR-MOD-011 Reading mode | Not met | Not built yet (PR E). The preview only describes it; its "Open reading mode" button is disabled. |
+| FR-MOD-005, FR-MOD-007 to FR-MOD-010 Select, answer, dismiss, restore, reopen | Met | The screen offers only the section 9 actions for each status, with the section 9 names, and `transition_question` enforces the same table (`moderator.spec.ts`, `moderation.test.ts`). |
+| FR-MOD-014 No silent overwrites | Met | Each action sends the revision the moderator saw; a stale one is refused, the list is refreshed and the screen says another moderator changed the question (`moderator.spec.ts`, `concurrency.test.ts`). |
+| FR-MOD-015 Audit trail | Met | Each status change is recorded in `question_activity` (`moderation.test.ts`). |
 
 ## Roles and permissions (section 11)
 
 - **Platform administrator:** no role exists. Organisations and admins are provisioned with privileged SQL, and anyone holding database credentials can read questions without restriction or audit. The PRD requires that access to be exceptional, authorised, restricted and audited (section 5.4).
 - **Organisation admin:** can read their organisation's records, create and edit events and sessions, and open or close sessions. Cannot publish, archive, invite or assign without privileged SQL.
-- **Assigned moderator:** can read assigned sessions and their questions. Cannot open or close sessions (conflict above) or moderate.
+- **Assigned moderator:** can read and moderate the questions of assigned sessions on the moderator screen. Can open and close them through `set_session_status`, but no screen offers it yet.
 - **Attendee:** can read published event metadata and the open session; cannot read questions; cannot submit yet.
 
 ## Data model (section 14)
 
-Present: Organisation, Organisation Membership, Event, Lecture Session, Moderator Assignment, Question. Staff profiles are Supabase Auth users; there is no separate profile table. Missing: **Question Activity** and **Staff Invitation**.
+Present: Organisation, Organisation Membership, Event, Lecture Session, Moderator Assignment, Question. Staff profiles are Supabase Auth users; there is no separate profile table. Question Activity and Session Activity record status changes. Missing: **Staff Invitation**.
 
 ## Interface (section 12)
 
@@ -108,7 +110,7 @@ Present: Organisation, Organisation Membership, Event, Lecture Session, Moderato
 - **Responsive layout:** the Tailwind breakpoints match the PRD's bands (640 and 1024 px), and browser tests run at 320, 390, 768 and 1440 px. There is no desktop sidebar at 1024 px and above; every screen uses the same top navigation.
 - **Design source:** the screens follow ARCHIVE frames. The FINAL frames are the approved direction, and the rebuild is open (follow-up F6).
 - **Attendee screen:** has the question input, character counter, submit action (disabled) and privacy note. Event branding and session indicator use sample data. No real submission feedback.
-- **Moderator screen:** a preview of counts, filters, search, queue and detail panel. Reading mode is only described; its button is disabled. No live connection status or real actions.
+- **Moderator screen:** real, at `/staff/sessions/{id}`, built to the FINAL frames: totals, status filters with counts, search, the question list with actions on phones, and a detail panel with actions on laptops. It shows the connection state and the last update time, and pauses actions while offline. Reading mode is not built yet. `/preview/moderator` keeps the earlier sample screen.
 - **Administrator screen:** a preview of the overview, setup checklist, sessions, team and QR entry points. All actions are disabled.
 
 ## Non-functional requirements (section 13)
@@ -116,16 +118,16 @@ Present: Organisation, Organisation Membership, Event, Lecture Session, Moderato
 | Area | State |
 | --- | --- |
 | Performance | Not measured. Production Supabase and staging are in us-east-1; the pilot is in Lagos, and nothing has been measured from Nigerian mobile networks (follow-up F8). |
-| Reliability | Draft retention, safe retry and reconnection are not built. |
+| Reliability | The attendee page keeps an unsent draft on the device and retries with the same submission ID. The moderator screen reloads from the database after reconnecting, gives up on a request after 10 seconds, and keeps reading the list every 30 seconds when Realtime cannot connect (`moderator.spec.ts`). Neither has been tried on venue networks. |
 | Security | Authentication, RLS and grants are enforced and tested; SECURITY DEFINER functions are pinned and hidden. The app's browser and server code uses only the publishable key. The Vercel production runtime still holds unused elevated Supabase keys (follow-up F4). No audit trail for administrative actions. |
 | Privacy | Attendees are anonymous by design. No retention or deletion policy is documented or enforced (section 19 proposes 30 days after the event). |
-| Accessibility | Axe checks WCAG 2.0, 2.1 and 2.2 A and AA rules on the preview screens, the staff sign-in flow, the home page and the attendee page in each state (open, sent, too short, unsent, offline, rate limited, closed, not found) at four Chromium widths, and the attendee page on WebKit as an iPhone 13. No manual screen-reader or keyboard review recorded for real workflows. |
+| Accessibility | Axe checks WCAG 2.0, 2.1 and 2.2 A and AA rules on the preview screens, the staff sign-in flow, the staff lecture list, the moderator screen, the home page and the attendee page in each state (open, sent, too short, unsent, offline, rate limited, closed, not found) at four Chromium widths, and the attendee page on WebKit as an iPhone 13. No manual screen-reader or keyboard review recorded for real workflows. |
 | Monitoring | None. The PRD leaves the tool to be chosen (section 15). |
 | Load | No load test. The product owner expects over 1,000 attendees per lecture at KBC (14 December 2026); the production plans are Supabase Free and Vercel Hobby. |
 
 ## Technology (section 15)
 
-Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supabase PostgreSQL and Auth, Zod, React Hook Form, Vercel, as a single application. Supabase Realtime is not used yet, and monitoring is not chosen.
+Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supabase PostgreSQL and Auth, Zod, React Hook Form, Vercel, as a single application. Supabase Realtime carries private, content-free signals to the moderator screen. Monitoring is not chosen.
 
 ## Milestones (section 16)
 
@@ -136,7 +138,7 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | M2 Organisation management | Schema, memberships and permissions done. Provisioning by privileged SQL only; no organisation management UI. |
 | M3 Events and sessions | Schema, admin Data API access and the session state function done. No publishing, archiving, UI or real public URL. |
 | M4 Attendee questions | Not started beyond the preview and database constraints. |
-| M5 Moderation | Not started beyond the preview and read access. |
+| M5 Moderation | Mostly done: status changes with an audit trail, Realtime signals and the live moderator screen. Reading mode and opening and closing sessions on screen are not built yet. |
 | M6 Event readiness | Not started, except CI and automated accessibility checks on previews. |
 | M7 KBC pilot | Not started. |
 
@@ -150,9 +152,9 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | AC-004 QR code links to a stable URL | Not met |
 | AC-005 to AC-009 Anonymous submission, correct session, closed-session rejection, confirmed persistence, idempotent retry | Not met (constraints for AC-006 and AC-009 exist; no submission path) |
 | AC-010 Unauthorised users cannot read questions | Met for the Data API (tested); privileged database access is unaudited |
-| AC-011 Moderators reach their session queue | Partly (read access only; no queue) |
-| AC-012 to AC-014 Moderation actions, concurrency, reconnection | Not met |
-| AC-015 Workflows on mobile widths | Not met (only previews are tested at mobile widths) |
+| AC-011 Moderators reach their session queue | Met (`auth.spec.ts`) |
+| AC-012 to AC-014 Moderation actions, concurrency, reconnection | Met locally (`moderator.spec.ts`: a dropped socket rejoins and signals resume, and the screen catches up after going offline); not yet on staging or production. Rejoining after the access token expires is not tested. |
+| AC-015 Workflows on mobile widths | Partly (the attendee page, staff sign-in, lecture list and moderator screen are tested at 320, 390, 768 and 1440 px; the admin screens are still previews) |
 | AC-016 Loading, empty, error, unavailable and offline states | Not met for real workflows |
 | AC-017 Backend rate limiting | Not met |
 | AC-018 Security, accessibility and operational readiness checks | Not met (checks not yet agreed) |
