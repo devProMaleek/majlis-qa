@@ -4,11 +4,12 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   useCallback,
   useEffect,
-  useRef,
+  useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { coalesceReads } from "./coalesce-reads";
 import {
   ACTION_TARGET,
   mergeQuestions,
@@ -86,18 +87,10 @@ export function useModerationQueue(sessionId: string) {
     () => true,
   );
 
-  const inFlight = useRef<Promise<void> | null>(null);
-  const reloadAgain = useRef(false);
-
-  const reload = useCallback((): Promise<void> => {
-    // One reload at a time; a request made meanwhile runs once more after it.
-    if (inFlight.current) {
-      reloadAgain.current = true;
-      return inFlight.current;
-    }
-    const run = async () => {
-      do {
-        reloadAgain.current = false;
+  // Resolves with whether the list was read.
+  const reload = useMemo(
+    () =>
+      coalesceReads(async () => {
         // Newest first, so a lecture past the limit loses its oldest
         // questions from the screen, never its newest.
         const { data, error } = await supabase
@@ -110,20 +103,17 @@ export function useModerationQueue(sessionId: string) {
         if (error || !data) {
           // Keep what is on screen; the next signal or safety reload retries.
           setReloadFailed(true);
-          continue;
+          return false;
         }
         setQuestions((current) => mergeQuestions(current, data.map(toQuestion)));
         setAtLimit(data.length >= QUESTION_LIMIT);
         setLoaded(true);
         setReloadFailed(false);
         setLastSyncedAt(new Date());
-      } while (reloadAgain.current);
-    };
-    inFlight.current = run().finally(() => {
-      inFlight.current = null;
-    });
-    return inFlight.current;
-  }, [supabase, sessionId]);
+        return true;
+      }),
+    [supabase, sessionId],
+  );
 
   useEffect(() => {
     let disposed = false;
