@@ -1,6 +1,7 @@
 import "server-only";
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import type { Database } from "@/lib/supabase/database.types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
@@ -14,25 +15,130 @@ export async function requireIdentity() {
   return { supabase, user: data.user };
 }
 
-export async function loadStaffWorkspace() {
-  const { supabase, user } = await requireIdentity();
-  const [memberships, assignments] = await Promise.all([
-    supabase
-      .from("organisation_memberships")
-      .select("organisation_id,role,organisations!inner(name,slug)")
-      .eq("user_id", user.id),
+type StaffClient = Awaited<ReturnType<typeof requireIdentity>>["supabase"];
+type SessionStatus = Database["public"]["Enums"]["session_status"];
+
+export type ModeratedSession = {
+  id: string;
+  title: string;
+  lecturerName: string | null;
+  position: number;
+  status: SessionStatus;
+  revision: number;
+  eventName: string;
+};
+
+type SessionRow = {
+  id: string;
+  title: string;
+  lecturer_name: string | null;
+  position: number;
+  status: SessionStatus;
+  revision: number;
+  events: { name: string };
+};
+
+const toModeratedSession = (row: SessionRow): ModeratedSession => ({
+  id: row.id,
+  title: row.title,
+  lecturerName: row.lecturer_name,
+  position: row.position,
+  status: row.status,
+  revision: row.revision,
+  eventName: row.events.name,
+});
+
+const unavailable = () =>
+  new Error("Staff access could not be loaded. Please try again.");
+
+async function loadMemberships(supabase: StaffClient, userId: string) {
+  const { data, error } = await supabase
+    .from("organisation_memberships")
+    .select("organisation_id,role,organisations!inner(name,slug)")
+    .eq("user_id", userId);
+  if (error) throw unavailable();
+  return data;
+}
+
+// Assigned lectures plus every lecture in organisations the user administers.
+// RLS also lets anyone read a published event's open lecture, so the lecture
+// table is never read unfiltered here.
+async function moderatedSessionsFor(
+  supabase: StaffClient,
+  userId: string,
+  memberships: Awaited<ReturnType<typeof loadMemberships>>,
+): Promise<ModeratedSession[]> {
+  const adminOrganisations = memberships
+    .filter((membership) => membership.role === "organisation_admin")
+    .map((membership) => membership.organisation_id);
+  const [assigned, administered] = await Promise.all([
     supabase
       .from("moderator_assignments")
       .select(
-        "session_id,organisation_id,lecture_sessions!inner(title,events!inner(name))",
+        "lecture_sessions!inner(id,title,lecturer_name,position,status,revision,events!inner(name))",
       )
-      .eq("user_id", user.id),
+      .eq("user_id", userId),
+    adminOrganisations.length
+      ? supabase
+          .from("lecture_sessions")
+          .select(
+            "id,title,lecturer_name,position,status,revision,events!inner(name)",
+          )
+          .in("organisation_id", adminOrganisations)
+      : Promise.resolve({ data: [], error: null }),
   ]);
-  if (memberships.error || assignments.error)
-    throw new Error("Staff access could not be loaded. Please try again.");
-  return {
-    email: user.email,
-    memberships: memberships.data,
-    assignments: assignments.data,
-  };
+  if (assigned.error || administered.error) throw unavailable();
+  const sessions = new Map<string, ModeratedSession>();
+  for (const row of [
+    ...assigned.data.map((assignment) => assignment.lecture_sessions),
+    ...administered.data,
+  ])
+    sessions.set(row.id, toModeratedSession(row));
+  return [...sessions.values()].sort(
+    (a, b) =>
+      a.eventName.localeCompare(b.eventName, "en") ||
+      a.position - b.position ||
+      a.title.localeCompare(b.title, "en"),
+  );
+}
+
+export async function loadStaffWorkspace() {
+  const { supabase, user } = await requireIdentity();
+  const memberships = await loadMemberships(supabase, user.id);
+  const lectures = memberships.length
+    ? await moderatedSessionsFor(supabase, user.id, memberships)
+    : [];
+  return { email: user.email, memberships, lectures };
+}
+
+export async function loadModeratedSessions(): Promise<ModeratedSession[]> {
+  const { supabase, user } = await requireIdentity();
+  const memberships = await loadMemberships(supabase, user.id);
+  return moderatedSessionsFor(supabase, user.id, memberships);
+}
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The moderator route's gate. A malformed ID, or a lecture the user may not
+ * moderate, is "not found" before anything about the lecture is read; a
+ * publicly open lecture is not enough.
+ */
+export async function requireModeratedSession(sessionId: string) {
+  if (!uuidPattern.test(sessionId)) notFound();
+  const { supabase, user } = await requireIdentity();
+  const allowed = await supabase.rpc("can_moderate_session", {
+    target_session_id: sessionId,
+  });
+  if (allowed.error) throw unavailable();
+  if (allowed.data !== true) notFound();
+  const { data, error } = await supabase
+    .from("lecture_sessions")
+    .select("id,title,lecturer_name,position,status,revision,events!inner(name)")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (error) throw unavailable();
+  if (!data) notFound();
+  return { supabase, user, session: toModeratedSession(data) };
 }
