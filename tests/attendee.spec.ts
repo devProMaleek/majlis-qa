@@ -65,6 +65,15 @@ async function sendQuestion(page: Page, body: string) {
 
 const sentMessage = "Question sent. Only the moderators will see it.";
 
+async function storedDraft(page: Page) {
+  return page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) =>
+      name.startsWith("majlis:draft:"),
+    );
+    return key ? JSON.parse(localStorage.getItem(key) ?? "null") : null;
+  });
+}
+
 test("shows the open lecture and sends a question only after it is stored", async ({
   page,
 }) => {
@@ -362,7 +371,42 @@ test("the fourth question in five minutes is rate limited and kept", async ({
     page.getByText(/Please wait \d+ minutes? before sending another/),
   ).toBeVisible();
   await expect(questionBox(page)).toHaveValue(fourth);
+  // The server refused it, so nothing was stored: no "Try again", and the
+  // next send gets a new submission ID.
+  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  expect(await storedDraft(page)).toMatchObject({
+    body: fourth,
+    submissionId: null,
+    attemptedBody: null,
+  });
   await expectNoAxeViolations(page);
+});
+
+test("an invalid reply keeps the draft as unsent", async ({ page }) => {
+  await openEvent(page);
+  await page.route(
+    submitRoute,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: "invalid" }),
+      }),
+    { times: 1 },
+  );
+  const body = uniqueQuestion();
+  await sendQuestion(page, body);
+  await expect(
+    page.getByText(
+      "Your question wasn't sent. Questions need 10 to 1,000 characters.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  expect(await storedDraft(page)).toMatchObject({
+    body,
+    submissionId: null,
+    attemptedBody: null,
+  });
 });
 
 test("a published event with nothing open shows the closed state", async ({

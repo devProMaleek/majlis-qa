@@ -240,11 +240,14 @@ export function AttendeeQuestionPanel({
       setNotice({ kind: "session_closed" });
       refreshRef.current();
     } else if (outcome.result === "rate_limited") {
+      // Refused, so nothing was stored: the next send gets a new ID.
+      keep({ ...attempt, submissionId: null, attemptedBody: null });
       setNotice({
         kind: "rate_limited",
         minutes: Math.max(1, Math.ceil(outcome.retryAfterSeconds / 60)),
       });
     } else if (outcome.result === "invalid") {
+      keep({ ...attempt, submissionId: null, attemptedBody: null });
       setNotice({ kind: "invalid" });
     }
     // network_error: the draft keeps its submission ID, which marks it as
