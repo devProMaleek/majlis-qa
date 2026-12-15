@@ -30,9 +30,10 @@ const draftSchema = z.object({
 });
 
 let memoryDeviceId: string | null = null;
-// Drafts whose last save could not reach storage. While an entry exists it is
-// newer than anything storage holds for that event.
-const memoryDrafts = new Map<string, Draft>();
+// Drafts whose last save or removal could not reach storage. While an entry
+// exists it is newer than anything storage holds for that event; null means
+// the draft was cleared.
+const memoryDrafts = new Map<string, Draft | null>();
 
 function read(storage: Storage | null, key: string): string | null | undefined {
   try {
@@ -52,11 +53,12 @@ function write(storage: Storage | null, key: string, value: string): boolean {
   }
 }
 
-function remove(storage: Storage | null, key: string) {
+function remove(storage: Storage | null, key: string): boolean {
   try {
     storage?.removeItem(key);
+    return true;
   } catch {
-    // Nothing more to do: memory has already forgotten it.
+    return false;
   }
 }
 
@@ -72,8 +74,7 @@ export function getDeviceId(storage: Storage | null): string {
 }
 
 export function loadDraft(storage: Storage | null, eventId: string): Draft | null {
-  const remembered = memoryDrafts.get(eventId);
-  if (remembered) return remembered;
+  if (memoryDrafts.has(eventId)) return memoryDrafts.get(eventId) ?? null;
   const stored = read(storage, draftKey(eventId));
   if (!stored) return null;
   try {
@@ -90,8 +91,10 @@ export function saveDraft(storage: Storage | null, eventId: string, draft: Draft
 }
 
 export function clearDraft(storage: Storage | null, eventId: string) {
-  memoryDrafts.delete(eventId);
-  remove(storage, draftKey(eventId));
+  // If storage keeps the old draft, remember that it was cleared so a sent
+  // or deleted question does not come back while this page is open.
+  if (remove(storage, draftKey(eventId))) memoryDrafts.delete(eventId);
+  else memoryDrafts.set(eventId, null);
 }
 
 // True while a send of this exact question may have been stored but was never

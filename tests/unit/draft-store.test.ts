@@ -149,3 +149,20 @@ test("drafts fall back to memory when storage throws, is full or is missing", ()
   clearDraft(null, "no-storage-event");
   assert.equal(loadDraft(null, "no-storage-event"), null);
 });
+
+test("a cleared draft stays cleared when storage refuses to remove it", () => {
+  const { storage } = storageWith();
+  saveDraft(storage, "event-r", draft);
+  const stuck = {
+    ...storage,
+    removeItem() {
+      throw new Error("SecurityError");
+    },
+  } satisfies Storage;
+  clearDraft(stuck, "event-r");
+  assert.equal(loadDraft(stuck, "event-r"), null);
+  assert.equal(loadDraft(storage, "event-r"), null);
+  const next = { ...draft, body: "A newer question" };
+  saveDraft(stuck, "event-r", next);
+  assert.deepEqual(loadDraft(stuck, "event-r"), next);
+});
