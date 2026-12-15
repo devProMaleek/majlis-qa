@@ -4,6 +4,7 @@ import {
   type Draft,
   clearDraft,
   getDeviceId,
+  isUnconfirmed,
   loadDraft,
   saveDraft,
   submissionIdFor,
@@ -77,6 +78,21 @@ test("a submission ID is kept for unchanged text and replaced when the text chan
   assert.equal(submissionIdFor(first, () => "id-2").submissionId, "id-1");
   // Review Focus 2: an edited draft must not reuse the old ID.
   assert.equal(submissionIdFor({ ...first, body: "New text here" }, () => "id-3").submissionId, "id-3");
+});
+
+test("only an edit the server would see gets a new submission ID", () => {
+  const first = submissionIdFor(draft, () => "id-1");
+  // The server trims surrounding whitespace, so these are the same question.
+  for (const body of ["Old text here ", "\nOld text here\u00a0", "Old text here\n"]) {
+    const edited = { ...first, body };
+    assert.equal(submissionIdFor(edited, () => "id-2").submissionId, "id-1", JSON.stringify(body));
+    assert.equal(isUnconfirmed(edited), true, JSON.stringify(body));
+  }
+  const changed = { ...first, body: "Old text here?" };
+  assert.equal(submissionIdFor(changed, () => "id-3").submissionId, "id-3");
+  assert.equal(isUnconfirmed(changed), false);
+  assert.equal(isUnconfirmed(draft), false);
+  assert.equal(isUnconfirmed(null), false);
 });
 
 test("the device ID is a UUID, saved and reused", () => {

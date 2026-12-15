@@ -24,6 +24,7 @@ import {
   type Draft,
   clearDraft,
   getDeviceId,
+  isUnconfirmed,
   loadDraft,
   saveDraft,
   submissionIdFor,
@@ -182,10 +183,7 @@ export function AttendeeQuestionPanel({
   // The draft stays with the lecture that was open when typing started.
   const draftLectureClosed =
     draft !== null && lecture.kind === "ready" && open?.id !== draft.sessionId;
-  const unconfirmed =
-    draft !== null &&
-    draft.submissionId !== null &&
-    draft.attemptedBody === draft.body;
+  const unconfirmed = isUnconfirmed(draft);
   // A send whose reply never arrived may have been stored before the lecture
   // closed. Only the server can tell, so "Try again" stays available and it
   // answers either "accepted" (it was stored) or "session_closed" (it wasn't).

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normaliseQuestionBody } from "@/lib/questions/rules";
 
 // What an attendee is typing survives reloads and dropped connections. Phones
 // may refuse storage (private browsing, quotas, blocked cookies), so every call
@@ -93,13 +94,26 @@ export function clearDraft(storage: Storage | null, eventId: string) {
   remove(storage, draftKey(eventId));
 }
 
-// The submission ID to send this draft with: the previous one while the text
-// is unchanged, a new one once it has been edited (Review Focus 2).
+// True while a send of this exact question may have been stored but was never
+// confirmed. Compared as the server sees the text, so an edit that only adds
+// or removes surrounding whitespace is still the same question.
+export function isUnconfirmed(draft: Draft | null): boolean {
+  return (
+    draft !== null &&
+    draft.submissionId !== null &&
+    draft.attemptedBody !== null &&
+    normaliseQuestionBody(draft.attemptedBody) ===
+      normaliseQuestionBody(draft.body)
+  );
+}
+
+// The submission ID to send this draft with: the previous one while the
+// question is unchanged, a new one once it has been edited (Review Focus 2).
 export function submissionIdFor(
   draft: Draft,
   newId: () => string,
 ): Draft & { submissionId: string } {
-  if (draft.submissionId && draft.attemptedBody === draft.body)
+  if (draft.submissionId !== null && isUnconfirmed(draft))
     return { ...draft, submissionId: draft.submissionId };
   return { ...draft, submissionId: newId(), attemptedBody: draft.body };
 }
