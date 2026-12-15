@@ -108,7 +108,12 @@ test("user-editable Auth metadata cannot grant organisation access", async () =>
     data: { role: "organisation_admin", organisation_id: demo.orgB },
   });
   assert.ifError(result.error);
-  const questions = await signedIn.moderator.from("questions").select("body");
+  const questions = await signedIn.moderator
+    .from("questions")
+    .select("body")
+    // Only the seeded rows, as above; a leaked organisation B row would
+    // still match.
+    .like("body", "Local private question %");
   assert.ifError(questions.error);
   assert.deepEqual(questions.data, [{ body: "Local private question A" }]);
 });
