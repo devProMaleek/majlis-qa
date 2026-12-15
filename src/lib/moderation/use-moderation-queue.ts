@@ -229,8 +229,10 @@ export function useModerationQueue(sessionId: string) {
         })
         .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
       if (error || !data) {
-        await reload();
-        return transitionErrorMessage(error?.code);
+        // An empty code means no database reply: a lost response, a timeout
+        // or a proxy error, after which the change may still have saved.
+        const refreshed = await reload();
+        return transitionErrorMessage(error?.code || null, { refreshed });
       }
       setQuestions((current) =>
         mergeQuestions(current, [toQuestion(data)], { partial: true }),

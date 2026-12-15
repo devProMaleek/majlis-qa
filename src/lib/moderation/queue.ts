@@ -154,22 +154,26 @@ export function visibleQuestions(
     .sort(ORDER[filter]);
 }
 
-const ERROR_MESSAGES = new Map<string, string>([
-  [
-    "40001",
-    "Another moderator changed this question. The list has been refreshed.",
-  ],
-  [
-    "22023",
-    "That change isn't allowed for this question. The list has been refreshed.",
-  ],
-  ["42501", "You no longer have access to this lecture."],
+// Refusals after which the screen reloads the list to show the current state.
+const REFUSALS = new Map<string, string>([
+  ["40001", "Another moderator changed this question."],
+  ["22023", "That change isn't allowed for this question."],
 ]);
 
-/** Classify by the database error code, never by HTTP status: 40001 arrives as HTTP 500. */
-export function transitionErrorMessage(code: string | undefined): string {
-  return (
-    (code === undefined ? undefined : ERROR_MESSAGES.get(code)) ??
-    "Not saved. Check your connection and try again."
-  );
+/**
+ * The message for an action the database did not confirm. `code` is the
+ * database error code, or null when no database reply arrived: the change
+ * may then have been saved and only the response lost. Classify by the
+ * code, never by HTTP status: 40001 arrives as HTTP 500.
+ */
+export function transitionErrorMessage(
+  code: string | null,
+  { refreshed }: { refreshed: boolean },
+): string {
+  if (code === null)
+    return "Couldn't confirm the change. Check the question's status before trying again.";
+  if (code === "42501") return "You no longer have access to this lecture.";
+  const refusal = REFUSALS.get(code);
+  if (refusal === undefined) return "Not saved. Try again.";
+  return refreshed ? `${refusal} The list has been refreshed.` : refusal;
 }

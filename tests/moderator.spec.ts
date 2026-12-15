@@ -417,3 +417,66 @@ test("the newest questions stay listed in a lecture with over 1,000", async ({
     await db.end();
   }
 });
+
+test("a change whose reply is lost is not reported as unsaved", async ({
+  page,
+  browser,
+}) => {
+  const word = token();
+  await sendAsAttendee(browser, `Should the imam recite aloud at Asr? ${word}`);
+  await openModeratorScreen(page);
+  await search(page, word);
+  // The change reaches the database, but its reply never reaches the screen.
+  await page.route("**/rest/v1/rpc/transition_question", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await (await actionsFor(page, word))
+    .getByRole("button", { name: "Select", exact: true })
+    .click();
+  await expect(
+    page.getByText(
+      "Couldn't confirm the change. Check the question's status before trying again.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await showFilter(page, "Selected");
+  await expect(questionCard(page, word)).toContainText("Selected");
+});
+
+test("a refused change does not claim a refresh that failed", async ({
+  page,
+  browser,
+}) => {
+  const word = token();
+  await sendAsAttendee(browser, `May a traveller join Zuhr and Asr? ${word}`);
+  await openModeratorScreen(page);
+  await search(page, word);
+  await expect(questionCard(page, word)).toBeVisible();
+  // From here every read of the list fails, so the screen keeps its old copy
+  // while the question changes in the database.
+  await page.route("**/rest/v1/questions?*", (route) => route.abort());
+  const db = new Client(testBackendConfig().database);
+  await db.connect();
+  try {
+    await db.query(
+      "update public.questions set status = 'selected' where body like $1",
+      [`%${word}`],
+    );
+  } finally {
+    await db.end();
+  }
+  await (await actionsFor(page, word))
+    .getByRole("button", { name: "Dismiss", exact: true })
+    .click();
+  // supabase-js retries a failed read three times (1, 2 and 4 s), and the
+  // action waits for the read already running plus its own: up to ~14 s.
+  await expect(
+    page.getByText("Another moderator changed this question.", { exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.getByText("Couldn't refresh the list. Trying again automatically.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+});

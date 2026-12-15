@@ -130,26 +130,44 @@ test("search is a trimmed, case-insensitive match on the question text only", ()
 });
 
 test("each refused change has its own message", () => {
+  const refreshed = { refreshed: true };
   assert.equal(
-    transitionErrorMessage("40001"),
+    transitionErrorMessage("40001", refreshed),
     "Another moderator changed this question. The list has been refreshed.",
   );
   assert.equal(
-    transitionErrorMessage("22023"),
+    transitionErrorMessage("22023", refreshed),
     "That change isn't allowed for this question. The list has been refreshed.",
   );
   assert.equal(
-    transitionErrorMessage("42501"),
+    transitionErrorMessage("42501", refreshed),
     "You no longer have access to this lecture.",
-  );
-  assert.equal(
-    transitionErrorMessage(undefined),
-    "Not saved. Check your connection and try again.",
   );
   for (const unexpected of ["PGRST301", "constructor", "toString"])
     assert.equal(
-      transitionErrorMessage(unexpected),
-      "Not saved. Check your connection and try again.",
+      transitionErrorMessage(unexpected, refreshed),
+      "Not saved. Try again.",
+    );
+});
+
+test("a refused change claims a refreshed list only after a refresh", () => {
+  const notRefreshed = { refreshed: false };
+  assert.equal(
+    transitionErrorMessage("40001", notRefreshed),
+    "Another moderator changed this question.",
+  );
+  assert.equal(
+    transitionErrorMessage("22023", notRefreshed),
+    "That change isn't allowed for this question.",
+  );
+});
+
+test("a change with no reply from the database is never called unsaved", () => {
+  // The write may have committed and only the response was lost.
+  for (const refreshed of [true, false])
+    assert.equal(
+      transitionErrorMessage(null, { refreshed }),
+      "Couldn't confirm the change. Check the question's status before trying again.",
     );
 });
 
