@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Brand } from "@/components/brand";
+import { ModeratorWorkspace } from "@/components/moderator/moderator-workspace";
 import { SessionStatusBadge } from "@/components/moderator/session-status-badge";
 import { requireModeratedSession } from "@/lib/auth/access";
 
@@ -16,15 +18,18 @@ async function ModeratorScreen({
   const { sessionId } = await params;
   const { session } = await requireModeratedSession(sessionId);
   return (
-    <div className="flex flex-col gap-2">
-      <p className="body-copy" dir="auto">
-        {session.eventName}
-      </p>
-      <h1 className="page-title break-words" dir="auto">
-        {session.title}
-      </h1>
-      <SessionStatusBadge status={session.status} />
-    </div>
+    <>
+      <div className="flex flex-col gap-2">
+        <p className="body-copy" dir="auto">
+          {session.eventName}
+        </p>
+        <h1 className="page-title break-words" dir="auto">
+          {session.title}
+        </h1>
+        <SessionStatusBadge status={session.status} />
+      </div>
+      <ModeratorWorkspace sessionId={session.id} />
+    </>
   );
 }
 
@@ -36,14 +41,14 @@ export default function ModeratorPage({
   params: Promise<SessionParams>;
 }) {
   return (
-    <div className="page-width flex max-w-5xl flex-col gap-5 py-7">
+    <div className="page-width flex flex-col gap-6 pt-7 pb-[30px]">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[19px] font-bold">Majlis Q&A</p>
+        <Brand />
         <Link className="review-link" href="/staff">
           All lectures
         </Link>
       </header>
-      <main id="main-content" tabIndex={-1} className="flex flex-col gap-5">
+      <main id="main-content" tabIndex={-1} className="flex flex-col gap-6">
         <Suspense
           fallback={
             <p className="body-copy" role="status">
