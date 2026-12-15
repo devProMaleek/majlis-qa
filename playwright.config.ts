@@ -48,7 +48,7 @@ export default defineConfig({
       // Many attendees will be on iPhones, whose browsers all use WebKit.
       name: "webkit-mobile",
       use: { ...devices["iPhone 13"] },
-      testMatch: /attendee\.spec\.ts/,
+      testMatch: /(attendee|axe)\.spec\.ts/,
     },
   ],
   webServer: {
