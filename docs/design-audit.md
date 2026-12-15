@@ -83,6 +83,23 @@ Built to FINAL `12:65` (mobile) and `12:103` (desktop). The FINAL frames show on
 | "Accepting questions" green | Uses the darker success text colour (see "Approved adjustment"); the dot keeps the frame's green. |
 | Primary button hover | Darkens instead of lightening: white on the lighter hover blue failed text contrast (3.6:1). |
 
+## Real moderator screen (15 December 2026)
+
+Built to FINAL `12:136` (laptop) and `12:194` (phone). The FINAL frames show only a connected queue of new questions, so the selected and offline states follow ARCHIVE `5:54`, with copy from the KBC pilot plan.
+
+| Detail | Decision |
+| --- | --- |
+| Page title | The lecture title stays the main heading so moderators always see which lecture they are in; "Live questions" and the frame's subtitle head the queue below it. |
+| Connection label ("Connected", "Realtime connected") | Reads "Live", "Connecting…", "Reconnecting…" or "Offline", with the last update time under it. "Live" uses the darker success text colour: the frame's green on the light pill failed text contrast (3:1). |
+| Status filters are not in the frames | Tabs for All, New, Selected, Answered and Dismissed, each with its count, under the search box. They wrap onto a second row on narrow phones. New is the default. |
+| Actions are not in the frames, except "Select question" | Phones show the allowed actions on each card; laptops show them in the detail panel, with the first action as the wide blue button. Labels are the PRD section 9 action names ("Select", "Mark answered", "Return to queue", "Dismiss", "Reopen", "Restore") at every width. |
+| Laptop detail panel after an action | Keeps showing the question just changed, so a second click cannot act on a different question. |
+| Offline card ("Actions disabled until secure reconnection and reconciliation") | Reworded to "You can still read the questions already loaded. Actions come back once the screen reconnects and refreshes the list." Shown, with actions disabled, only while the device is offline. When Realtime alone is down, actions stay available (each one checks the revision the moderator saw) and a note says "Live updates are paused. The list refreshes every 30 seconds." |
+| Totals on phones ("05 Selected" wrapping mid-word at 104 px) | Plain counts without leading zeros, smaller text and padding below 640 px, and no subtitles, so no word breaks at 320 px. |
+| Phone navigation ("Questions" pill; ARCHIVE "Sessions Questions Selected More") | Not built: the screen has one view, and "All lectures" is the way back. |
+| "Reading mode" card | Not built here; reading mode is a separate task. |
+| List order | Oldest first for New and All, selection order for Selected, most recent change first for Answered and Dismissed; the frames show newest first. |
+
 ## Scope boundary
 
 Review-only links, sample fixtures and disabled actions are deliberate additions needed to make the shells inspectable. The previews store and send no attendee draft. Production loading, success, offline/retry, auth and invitation screens must be inspected separately before implementation.
