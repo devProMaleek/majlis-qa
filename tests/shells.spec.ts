@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import { expectNoAxeViolations } from "./support/axe";
 
 const routes = [
-  { path: "/e/dcl/kbc-2026", heading: "Ask the lecturer", name: "attendee" },
+  { path: "/preview/attendee", heading: "Ask the lecturer", name: "attendee" },
   {
     path: "/preview/moderator",
     heading: "Incoming questions",
@@ -38,10 +38,7 @@ for (const route of routes) {
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
-    expect(results.violations).toEqual([]);
+    await expectNoAxeViolations(page);
     expect(runtimeErrors).toEqual([]);
     await page.screenshot({
       path: testInfo.outputPath(`${route.name}.png`),
@@ -53,8 +50,7 @@ for (const route of routes) {
 test("review navigation works without implying a role change", async ({
   page,
 }) => {
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/e\/dcl\/kbc-2026$/);
+  await page.goto("/preview/attendee");
   const navigation = await openPreviewNavigation(page);
   await navigation
     .getByRole("link", { name: "Moderator", exact: true })
@@ -83,7 +79,7 @@ test("attendee form counts text, enforces its preview limit and sends nothing", 
   page.on("request", (request) => {
     if (!["GET", "HEAD"].includes(request.method())) writes.push(request.url());
   });
-  await page.goto("/e/dcl/kbc-2026");
+  await page.goto("/preview/attendee");
   const question = page.getByRole("textbox", { name: "Your question" });
   await question.fill("A sample question");
   await expect(page.getByText("17 / 1,000 characters")).toBeVisible();
@@ -139,13 +135,7 @@ test("queue search, empty state, status filters and detail browsing", async ({
   if ((page.viewportSize()?.width ?? 0) < 1024) {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText(/when doing good deeds/)).toBeVisible();
-    expect(
-      (
-        await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-          .analyze()
-      ).violations,
-    ).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(question).toBeFocused();
@@ -200,7 +190,7 @@ test("approved light palette stays consistent under a dark system preference", a
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/e/dcl/kbc-2026");
+  await page.goto("/preview/attendee");
   await expect(page.locator("body")).toHaveCSS(
     "background-color",
     "rgb(248, 250, 252)",

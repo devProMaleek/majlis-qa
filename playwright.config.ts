@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 import { existsSync } from "node:fs";
 
 if (existsSync(".env.test.local")) process.loadEnvFile(".env.test.local");
@@ -43,6 +43,12 @@ export default defineConfig({
         isMobile: true,
         hasTouch: true,
       },
+    },
+    {
+      // Many attendees will be on iPhones, whose browsers all use WebKit.
+      name: "webkit-mobile",
+      use: { ...devices["iPhone 13"] },
+      testMatch: /(attendee|axe)\.spec\.ts/,
     },
   ],
   webServer: {

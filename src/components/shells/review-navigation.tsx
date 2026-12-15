@@ -11,10 +11,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { pilotEvent } from "@/lib/preview/data";
 
 const previews = [
-  { id: "attendee", label: "Attendee", href: pilotEvent.href },
+  { id: "attendee", label: "Attendee", href: "/preview/attendee" },
   { id: "moderator", label: "Moderator", href: "/preview/moderator" },
   { id: "admin", label: "Admin", href: "/preview/admin" },
   { id: "components", label: "Components", href: "/preview/design-system" },

@@ -4,7 +4,7 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 
 ## Product requirements
 
-[PRD v1.0](PRD.md), approved by the product owner on 30 November 2026, is the authoritative product specification. Its first pilot is the Knowledge Builder Course (KBC) in Lagos, Nigeria. The [PRD gap analysis](prd-gap-analysis.md) compares the implementation with every business rule, functional requirement and acceptance criterion. In short, the database foundation largely matches the PRD, but none of the attendee, moderator or admin workflows exist yet, so most of the MVP acceptance criteria for a pilot are not met.
+[PRD v1.0](PRD.md), approved by the product owner on 30 November 2026, is the authoritative product specification. Its first pilot is the Knowledge Builder Course (KBC) in Lagos, Nigeria. The [PRD gap analysis](prd-gap-analysis.md) compares the implementation with every business rule, functional requirement and acceptance criterion. In short, the database foundation largely matches the PRD and attendees can now send questions from the event page, but the moderator and admin workflows do not exist yet, so most of the MVP acceptance criteria for a pilot are not met.
 
 ## What works and what is a preview
 
@@ -14,13 +14,15 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 | Staff page (`/staff`) | Real, read-only. Shows the signed-in user's organisation memberships and assigned sessions through RLS. |
 | Database: organisations, memberships, events, lecture sessions, moderator assignments, questions | Real schema with grants and RLS on every table. Organisations and organisation admins can only be created with privileged SQL. An organisation admin can create and edit events and lecture sessions through the Data API (grants and RLS allow it, and the backend tests cover it), but there is no admin UI for it. |
 | Opening and closing a lecture session | Database function only (`set_session_status`, for organisation admins and the lecture's assigned moderators, one open session per event). Each change is recorded in `session_activity`. No UI calls it. Moderator access and the audit trail are applied to staging (14 December) but not yet to production. |
-| Question submission | Database functions only (`submit_question`, `attendee_event_state`, `resolve_short_code`): rate limited, with safe retries. No page calls them. They are applied to staging (14 December) but not yet to production. |
+| Question submission | Database functions (`submit_question`, `attendee_event_state`, `resolve_short_code`): rate limited, with safe retries. The attendee page and short addresses call them. They are applied to staging (14 December) but not yet to production. |
 | Moderation actions | Database function only (`transition_question`), with an audit trail in `question_activity` and private Realtime signals for the lecture's staff. Realtime checks that access when a client joins and when its access token refreshes, so a moderator removed from a lecture can receive its content-free signals for up to an hour. No UI calls it. It is applied to staging (14 December) but not yet to production. |
-| Attendee page (`/e/[organisationSlug]/[eventSlug]`) | **Non-functional preview.** Only the hardcoded sample `dcl/kbc-2026` resolves, the submit button is disabled and nothing is sent. `/` redirects to it. |
+| Attendee page (`/e/[organisationSlug]/[eventSlug]`) | Real, built to the FINAL frames `12:65` and `12:103`. Reads the published event and its open lecture from the database, checks for a newly opened lecture every 15 seconds and when the attendee returns to the page, and sends questions anonymously. It confirms only after the database stores the question, keeps the draft on the device after a failed or unconfirmed send, and retries with the same submission ID. It shows sending, sent, too short, unconfirmed, offline, rate-limited, closed and unavailable states; a saved draft stays visible and can be sent while the lecture check fails. Unknown and unpublished events show the not-found page. Sending a kept draft to a newly opened lecture is not built yet. |
+| Home page (`/`) and short addresses (`/[shortCode]`) | Real. `/` explains how to reach an event and links staff sign-in; it no longer redirects. A short code such as `/practice` redirects to its published event, in any letter case. |
+| Attendee sample (`/preview/attendee`) | The original sample screen, kept with the other previews. Nothing is sent. |
 | Moderator and admin screens (`/preview/moderator`, `/preview/admin`, `/preview/design-system`) | Previews with invented sample data and disabled actions. |
 | Staff invitations, publishing, QR codes | Not implemented. |
 
-**The public event URL is not operational.** `https://majlis-qa.vercel.app/e/dcl/kbc-2026` serves the sample preview, and production is behind Vercel Authentication, so attendees could not open it anyway (F2). Do not publish or print a QR code for it, and do not describe the attendee journey as working.
+**The public event URL is not operational in production.** The attendee page works against the local stack (browser tests); it has not yet been tried against staging. In production, the database has only the first two of seven migrations and is paused, and production is behind Vercel Authentication, so attendees could not open it anyway (F2). Do not publish or print a QR code for it yet.
 
 ## Environments
 
@@ -47,10 +49,10 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 
 | Suite | Command | Where it runs |
 | --- | --- | --- |
-| Unit (26 tests) | `npm run test:unit` | Locally and in CI |
-| Backend (70 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
+| Unit (46 tests) | `npm run test:unit` | Locally and in CI |
+| Backend (71 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
 | Backend against hosted staging | `npm run test:backend:staging` | By hand only; needs staging credentials (see [staging-tests.md](staging-tests.md)) |
-| Browser (68 runs: 17 tests at 4 Chromium viewport widths) | `npm run test:e2e` | Locally and in CI |
+| Browser (168 runs: 37 tests at 4 Chromium viewport widths, plus the 19 attendee tests and the accessibility-check test on WebKit as an iPhone 13). Axe checks WCAG 2.2 AA rules once fading controls have settled | `npm run test:e2e` | Locally and in CI |
 | Lint, typecheck, production build | `npm run lint`, `npm run typecheck`, `npm run build` | Locally and in CI |
 
 **CI** (`.github/workflows/ci.yml`) runs on every pull request to `main`, in two jobs:
@@ -63,7 +65,7 @@ It uses no repository secrets and never reaches a hosted Supabase project. A fai
 **Not in CI yet:**
 
 - the staging suite, which is deliberately manual because it needs staging credentials
-- Safari/WebKit and Firefox browser projects, which are not configured
+- a Firefox browser project, which is not configured
 - load tests, which do not exist yet
 - a dependency-audit gate
 
@@ -72,7 +74,7 @@ It uses no repository secrets and never reaches a hosted Supabase project. A fai
 - **Figma file:** https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY
 - **Approved visuals:** the `FINAL` frames `12:65`, `12:103`, `12:136`, `12:194`, `12:235` and `12:298`.
 - **UX specifications:** the `ARCHIVE` frames are historical journey specifications, not the approved appearance.
-- **Current screens:** these were built from ARCHIVE frames and have not yet been rebuilt to FINAL (F6).
+- **Current screens:** the attendee page follows the FINAL frames `12:65` and `12:103`. The other screens were built from ARCHIVE frames and have not yet been rebuilt to FINAL (F6).
 
 Details are in [design-audit.md](design-audit.md).
 
@@ -84,13 +86,13 @@ The items below are the main gaps against the PRD and the M0-001 audit. The [PRD
 | --- | --- | --- |
 | F1 | Add the approved PRD verbatim as `docs/PRD.md`, point `README.md` and `CLAUDE.md` at it, then record every conflict between the implementation and the PRD | **Resolved** on 14 December 2026: [PRD.md](PRD.md) and [prd-gap-analysis.md](prd-gap-analysis.md) |
 | F2 | Make the production event page reachable without a Vercel login while previews stay protected, or serve it another way; choose the domain the QR code will use | Audit risk H6. Decide before the attendee task |
-| F3 | Replace the sample attendee route and the `/` redirect with real event lookup before any QR code is produced | Audit risk M5 |
+| F3 | Replace the sample attendee route and the `/` redirect with real event lookup before any QR code is produced | Audit risk M5. **Resolved** on 14 December 2026: the event page reads the database, `/` is a landing page and the sample moved to `/preview/attendee` |
 | F4 | Remove the unused integration secrets from the production (and preview) runtime | Exact changes in [deployment.md](deployment.md#environment-variables). Needs separate approval; not done |
 | F5 | Resolve the development-only `minimatch` advisories (GHSA-cf2h-pxjq-68xw high, GHSA-c859-jr93-m5j4 moderate, GHSA-3924-r96c-gp9w low). Partly caused by this repository's own `overrides` entry pinning `@ts-morph/common`'s `minimatch` to 11.0.1 | Production dependencies have no findings |
-| F6 | Rebuild the attendee, moderator and admin screens to the FINAL frames | Audit risk H1. Includes the desktop sidebar (PRD 12.5) and the PRD's error colour (PRD 12.1) |
+| F6 | Rebuild the moderator and admin screens to the FINAL frames (the attendee page is done) | Audit risk H1. Includes the desktop sidebar (PRD 12.5) and the PRD's error colour (PRD 12.1) |
 | F7 | Custom SMTP for invitations and password recovery; review CAPTCHA and admin MFA | Audit risk H4, finding D7 |
 | F8 | Decide the hosting region and the Supabase and Vercel plans for the live event | Audit risks M1, H5. The pilot is in Lagos, and both Supabase projects are in us-east-1. Production runs on Supabase Free and Vercel Hobby. Supabase pauses Free projects after about a week without activity: on 14 December 2026 both projects were paused, and only staging has been restored. A project paused during the event stops the app until someone restores it |
 | F9 | Build the missing PRD milestones M2 to M5: staff management with invitations, event publishing and archiving, anonymous submission with rate limits and safe retries, moderation transitions with an audit trail, Realtime, QR codes | Audit section 10; PRD sections 8 and 16 |
-| F10 | Add WebKit/Safari to the browser tests, plus monitoring, a load test and a live-event runbook | Audit risks M7, H5. The product owner expects over 1,000 attendees per lecture (14 December 2026) |
-| F11 | Resolve three conflicts with the PRD: let assigned moderators open and close their sessions (FR-SES-005, FR-SES-006, section 11); raise the question minimum to 10 characters (FR-QST-007); check WCAG 2.2 AA rules in the accessibility tests (section 13.5) | The first two need database migrations. See the [gap analysis](prd-gap-analysis.md) |
+| F10 | Add monitoring, a load test and a live-event runbook (WebKit browser tests were added on 14 December 2026) | Audit risks M7, H5. The product owner expects over 1,000 attendees per lecture (14 December 2026) |
+| F11 | Resolve three conflicts with the PRD: let assigned moderators open and close their sessions (FR-SES-005, FR-SES-006, section 11); raise the question minimum to 10 characters (FR-QST-007); check WCAG 2.2 AA rules in the accessibility tests (section 13.5) | **Resolved** on 14 December 2026: the 10-character minimum (PR #7) and moderator session control (PR #8) are database migrations, and the accessibility tests check WCAG 2.2 AA rules. See the [gap analysis](prd-gap-analysis.md) |
 | F12 | Add a platform administrator role with authorised, audited access to questions (section 5.4), and document a retention and deletion policy (section 13.4; 30 days after the event is proposed) | Privileged database access is currently unrestricted and unaudited |

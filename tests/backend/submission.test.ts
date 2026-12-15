@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { Client } from "pg";
+import { questionBodyProblem, questionLength } from "../../src/lib/questions/rules";
 import { asUser, connect, expectSqlError, fixture, ids } from "./helpers";
 
 type SubmitResult = { result: string; retry_after_seconds?: number };
@@ -143,6 +144,35 @@ describe("attendee question submission", () => {
       await submit(db, ids.sessionA, randomUUID(), randomUUID(), "x".repeat(1000)),
       { result: "accepted" },
     );
+  });
+
+  it("the phone trims and counts exactly as the database does", async () => {
+    // Every candidate space character, at both ends of a 10-character body:
+    // the database's verdict must match the phone's (src/lib/questions/rules).
+    const candidates = [
+      0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0,
+      0x1680, 0x180e, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006,
+      0x2007, 0x2008, 0x2009, 0x200a, 0x200b, 0x2028, 0x2029, 0x202f, 0x205f,
+      0x3000, 0xfeff,
+    ];
+    for (const codePoint of candidates) {
+      const space = String.fromCodePoint(codePoint);
+      const body = `${space}${"x".repeat(9)}${space}`;
+      const { rows } = await db.query(
+        "select char_length(regexp_replace($1, '^[[:space:]]+|[[:space:]]+$', '', 'g')) as length",
+        [body],
+      );
+      assert.equal(
+        rows[0].length,
+        questionLength(body),
+        `U+${codePoint.toString(16).padStart(4, "0")}`,
+      );
+      assert.deepEqual(
+        await submit(db, ids.sessionA, randomUUID(), randomUUID(), body),
+        questionBodyProblem(body) ? { result: "invalid" } : { result: "accepted" },
+        `U+${codePoint.toString(16).padStart(4, "0")}`,
+      );
+    }
   });
 
   it("counts characters, not bytes, for Arabic and emoji", async () => {

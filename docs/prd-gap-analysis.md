@@ -2,15 +2,17 @@
 
 Compares the implementation with [PRD v1.0](PRD.md) as of 14 December 2026: `main` plus PR #6, with both migrations (`supabase/migrations/`) and the screens under `src/`. It records discrepancies only; nothing here has been implemented. Requirement IDs (BR, FR, AC) are the PRD's own.
 
+Updated 14 December 2026 for the attendee page (PR C): the public question submission (FR-QST) rows, the three resolved conflicts in the summary, and the accessibility row. The other rows still describe `main` plus PR #6.
+
 ## Summary
 
 - **Matches the PRD:** the data model's core entities, tenant isolation, one open session per event, the session and question status values, manual session state changes protected against conflicting requests, staff-only question reads, disabled public sign-up, the visual tokens and Inter typography.
 - **Prepared in the database but not usable yet:** idempotent submission (`submission_id`), question length bounds, conditional moderation updates (`revision`), event and session creation by organisation admins through the Data API.
 - **Missing:** everything attendees, moderators and admins use during an event. That covers question submission, rate limits, moderation actions and their audit trail, Realtime, publishing and archiving, invitations, staff management, QR codes, the platform administrator role, retention, monitoring and load testing.
 - **Conflicts to resolve:**
-  - Moderators cannot open or close sessions, although the PRD lets assigned moderators do so.
-  - The database accepts 1-character questions, while the PRD minimum is 10.
-  - The accessibility tests check WCAG 2.1 AA, while the PRD targets WCAG 2.2 AA.
+  - ~~Moderators cannot open or close sessions, although the PRD lets assigned moderators do so.~~ Resolved: assigned moderators can (PR #8).
+  - ~~The database accepts 1-character questions, while the PRD minimum is 10.~~ Resolved: the minimum is 10 (PR #7).
+  - ~~The accessibility tests check WCAG 2.1 AA, while the PRD targets WCAG 2.2 AA.~~ Resolved: the tests check WCAG 2.2 AA rules (PR C).
   - The error colour differs from the PRD's.
   - There is no desktop sidebar.
   - Hosting sits in us-east-1 for a pilot in Lagos.
@@ -70,12 +72,12 @@ Compares the implementation with [PRD v1.0](PRD.md) as of 14 December 2026: `mai
 
 | Requirement | State | Notes |
 | --- | --- | --- |
-| FR-QST-001 Public page without authentication | **Blocked** | Production is behind Vercel Authentication, so attendees would see a Vercel login (`docs/deployment.md`, follow-up F2). |
-| FR-QST-002, FR-QST-003 Event and session details; unavailable state | Not met | The page shows sample content and has no "no session open" state. |
-| FR-QST-004, FR-QST-008 to FR-QST-012 Submission, confirmation, draft retention, idempotency, server-side session checks | Not met | The form is a disabled preview. No submission endpoint, confirmation or local draft storage. |
-| FR-QST-005 to FR-QST-007 Non-whitespace content, 10 to 1,000 characters | **Conflict** | The database requires at least one non-whitespace character and at most 1,000 characters. It accepts questions shorter than the PRD's 10-character minimum. The preview form limits input to 1,000 characters and shows a counter. |
+| FR-QST-001 Public page without authentication | **Blocked in production** | The page needs no sign-in (browser tests run it anonymously against the local stack). Production is behind Vercel Authentication, so attendees would see a Vercel login (`docs/deployment.md`, follow-up F2), and the production database lacks the submission migrations. |
+| FR-QST-002, FR-QST-003 Event and session details; unavailable state | Partly | The page shows the published event and the open lecture's title and lecturer, and "Questions are closed right now." when nothing is open (browser tests). It checks again every 15 seconds and when the attendee returns to the page; a test that a newly opened lecture appears without a reload is planned with session controls. |
+| FR-QST-004, FR-QST-008 to FR-QST-012 Submission, confirmation, draft retention, idempotency, server-side session checks | Partly | Browser tests show: confirmation only after the row is stored; the draft kept after a failed or unconfirmed send, across a reload and while offline, and cleared after a confirmed send; a retry after an unconfirmed send stores exactly one question, including when the lecture closed before the retry; an edited draft is sent as a new question; a draft the server reports as closed, rate limited or invalid is kept and gets a new submission ID next time; once the server reports a lecture closed, its draft cannot be sent again until a later lecture check shows that lecture open, even after a reload; an edit that only changes surrounding whitespace keeps the same ID (unit test); a saved draft stays visible and can be sent while the lecture check fails. The database rejects closed, scheduled, unpublished and unknown sessions (backend tests). A draft stays with the lecture it was started in; sending it to a newly opened lecture with an explicit tap is not built yet. |
+| FR-QST-005 to FR-QST-007 Non-whitespace content, 10 to 1,000 characters | Met | The database requires 10 to 1,000 characters once surrounding whitespace is removed, counted as Unicode code points (backend tests). The page trims and counts the same way, checked against the database for each whitespace character (backend test), refuses a too-short question without sending it, and its box uses `dir="auto"` (browser tests). |
 | FR-QST-013 Attendees cannot read questions | Met | Anonymous reads of `questions` are denied (tested). |
-| FR-QST-014 Server-side abuse limits | Not met | No rate limiting. Section 19 sets 3 accepted questions per 5 minutes per attendee context, and section 13.3 requires a shared server-side mechanism. |
+| FR-QST-014 Server-side abuse limits | Met per device | The database accepts 3 questions per 5 minutes per device, shared by every request (backend tests); the page shows how long to wait and keeps the draft (browser test). The per-address limit applies only when a trusted address header is configured, and none is. |
 
 ### Moderation (FR-MOD) and status transitions (section 9)
 
@@ -116,7 +118,7 @@ Present: Organisation, Organisation Membership, Event, Lecture Session, Moderato
 | Reliability | Draft retention, safe retry and reconnection are not built. |
 | Security | Authentication, RLS and grants are enforced and tested; SECURITY DEFINER functions are pinned and hidden. The app's browser and server code uses only the publishable key. The Vercel production runtime still holds unused elevated Supabase keys (follow-up F4). No audit trail for administrative actions. |
 | Privacy | Attendees are anonymous by design. No retention or deletion policy is documented or enforced (section 19 proposes 30 days after the event). |
-| Accessibility | Axe checks run on the preview screens and the staff sign-in flow at four widths, against WCAG 2.0 and 2.1 A and AA rules. The PRD targets WCAG 2.2 AA, which those checks do not cover. No manual screen-reader or keyboard review recorded for real workflows. |
+| Accessibility | Axe checks WCAG 2.0, 2.1 and 2.2 A and AA rules on the preview screens, the staff sign-in flow, the home page and the attendee page in each state (open, sent, too short, unsent, offline, rate limited, closed, not found) at four Chromium widths, and the attendee page on WebKit as an iPhone 13. No manual screen-reader or keyboard review recorded for real workflows. |
 | Monitoring | None. The PRD leaves the tool to be chosen (section 15). |
 | Load | No load test. The product owner expects over 1,000 attendees per lecture at KBC (14 December 2026); the production plans are Supabase Free and Vercel Hobby. |
 

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { pilotEvent } from "@/lib/preview/data";
 
 export default function NotFound() {
   return (
@@ -13,10 +12,10 @@ export default function NotFound() {
       </p>
       <h1 className="page-title">Page not found</h1>
       <p className="body-copy">
-        Check the event link or return to the sample event.
+        Check the event link, or scan the QR code at your event again.
       </p>
       <Button asChild>
-        <Link href={pilotEvent.href}>Open sample event</Link>
+        <Link href="/">Go to the home page</Link>
       </Button>
     </main>
   );
