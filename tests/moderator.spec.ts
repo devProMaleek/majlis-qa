@@ -224,8 +224,12 @@ test("a stale action shows the conflict message and the current state", async ({
     .click();
   await showFilter(page, "Selected");
   await expect(questionCard(page, word)).toBeVisible();
-  await second.waitForTimeout(1_000); // its signal-driven reload fails
-  await second.unroute("**/rest/v1/questions?*");
+  // Only once the stale action is on its way may the list refresh again, so
+  // no reload (after joining, or a signal) can update it before the click.
+  await second.route("**/rest/v1/rpc/transition_question", async (route) => {
+    await second.unroute("**/rest/v1/questions?*");
+    await route.continue();
+  });
 
   await (await actionsFor(second, word))
     .getByRole("button", { name: "Dismiss", exact: true })
