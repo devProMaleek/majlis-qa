@@ -272,7 +272,8 @@ export function AttendeeQuestionPanel({
     status =
       "Your question wasn't sent. Questions need 10 to 1,000 characters.";
   else if (unconfirmed && !sending)
-    status = "Your question wasn't sent. It's saved on this device.";
+    status =
+      "We couldn't confirm that your question was sent. It's saved on this device. Tap Try again to check.";
 
   return (
     <section

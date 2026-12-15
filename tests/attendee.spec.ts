@@ -64,6 +64,9 @@ async function sendQuestion(page: Page, body: string) {
 }
 
 const sentMessage = "Question sent. Only the moderators will see it.";
+// After a lost reply the phone cannot know whether the question was stored.
+const unconfirmedMessage =
+  "We couldn't confirm that your question was sent. It's saved on this device. Tap Try again to check.";
 
 async function storedDraft(page: Page) {
   return page.evaluate(() => {
@@ -148,7 +151,7 @@ test("an unconfirmed send keeps the draft and retries with the same submission i
   const body = uniqueQuestion();
   await sendQuestion(page, body);
   await expect(
-    page.getByText("Your question wasn't sent. It's saved on this device."),
+    page.getByText(unconfirmedMessage),
   ).toBeVisible();
   await expectNoAxeViolations(page);
   await page.reload();
@@ -229,7 +232,7 @@ test("a send stored just before its lecture closes can still be confirmed", asyn
     const body = uniqueQuestion();
     await sendQuestion(page, body);
     await expect(
-      page.getByText("Your question wasn't sent. It's saved on this device."),
+      page.getByText(unconfirmedMessage),
     ).toBeVisible();
     await closeLecture(page, lecture.id);
     // The phone cannot know whether the question arrived, so it must not say
@@ -274,7 +277,7 @@ test("a draft the server reports as closed is kept and not sent anywhere", async
     const body = uniqueQuestion();
     await sendQuestion(page, body);
     await expect(
-      page.getByText("Your question wasn't sent. It's saved on this device."),
+      page.getByText(unconfirmedMessage),
     ).toBeVisible();
     await closeLecture(page, lecture.id);
     const replies: unknown[] = [];
@@ -319,7 +322,7 @@ test("an edited draft is sent as a new question, not as the failed one", async (
   const first = uniqueQuestion();
   await sendQuestion(page, first);
   await expect(
-    page.getByText("Your question wasn't sent. It's saved on this device."),
+    page.getByText(unconfirmedMessage),
   ).toBeVisible();
   const edited = uniqueQuestion("Edited: what does the lecturer say about");
   await sendQuestion(page, edited);
