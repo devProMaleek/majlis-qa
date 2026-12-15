@@ -308,7 +308,7 @@ test("a draft the server reports as closed is kept and not sent anywhere", async
   });
 });
 
-test("a lecture the server reports as closed stays closed when the next check fails", async ({
+test("a lecture the server reports as closed stays closed until a check succeeds, even after a reload", async ({
   page,
 }) => {
   await withOwnLecture(async (lecture) => {
@@ -336,7 +336,8 @@ test("a lecture the server reports as closed stays closed when the next check fa
     await expect(page.getByText(closedMessage)).toBeVisible();
     await expect(send).toBeDisabled();
     await expectNoAxeViolations(page);
-    // After a reload nothing is known yet, so the server is asked again.
+    // The saved draft remembers it, so a reload whose check fails still
+    // knows the lecture closed.
     await page.reload();
     await expect(
       page.getByText("We couldn't check for the current lecture.", {
@@ -344,11 +345,27 @@ test("a lecture the server reports as closed stays closed when the next check fa
       }),
     ).toBeVisible();
     await expect(questionBox(page)).toHaveValue(edited);
-    await send.click();
     await expect(page.getByText(closedMessage)).toBeVisible();
     await expect(send).toBeDisabled();
     expect(await storedCount(body)).toBe(0);
     expect(await storedCount(edited)).toBe(0);
+    // A check that succeeds confirms it is still closed.
+    await page.unroute(stateRoute);
+    await page.getByRole("button", { name: "Check again" }).click();
+    await expect(page.getByText("Questions closed", { exact: true })).toBeVisible();
+    await expect(send).toBeDisabled();
+    // Once the lecture reopens, the draft can be sent to it.
+    await withDatabase((db) =>
+      db.query("update public.lecture_sessions set status='open' where id=$1", [
+        lecture.id,
+      ]),
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.getByText("Questions open", { exact: true })).toBeVisible();
+    await send.click();
+    await expect(page.getByText(sentMessage)).toBeVisible();
+    expect(await storedCount(edited, lecture.id)).toBe(1);
+    expect(await storedDraft(page)).toBeNull();
   });
 });
 

@@ -116,11 +116,14 @@ export function AttendeeQuestionPanel({
   const [notice, setNotice] = useState<Notice | null>(null);
   // The lecture the server said had closed when a question was sent to it.
   // It counts as closed until a lecture check started after that reply
-  // succeeds, even if checks keep failing.
+  // succeeds, even if checks keep failing. The saved draft remembers it, so
+  // after a reload it counts as closed until the first check succeeds.
   const [closedLecture, setClosedLecture] = useState<{
     sessionId: string;
     afterCheck: number;
-  } | null>(null);
+  } | null>(() =>
+    draft?.lectureClosed ? { sessionId: draft.sessionId, afterCheck: 0 } : null,
+  );
 
   function client() {
     clientRef.current ??= createPublicSupabaseClient();
@@ -232,6 +235,7 @@ export function AttendeeQuestionPanel({
         sessionTitle: open.title,
         submissionId: null,
         attemptedBody: null,
+        lectureClosed: false,
       });
   }
 
@@ -244,7 +248,12 @@ export function AttendeeQuestionPanel({
       return;
     }
     // Saved before sending, so a retry after a reload reuses the same ID.
-    const attempt = submissionIdFor(draft, () => crypto.randomUUID());
+    // Sending is allowed only once the lecture is no longer known to be
+    // closed.
+    const attempt = {
+      ...submissionIdFor(draft, () => crypto.randomUUID()),
+      lectureClosed: false,
+    };
     keep(attempt);
     setNotice(null);
     setSending(true);
@@ -261,7 +270,12 @@ export function AttendeeQuestionPanel({
     } else if (outcome.result === "session_closed") {
       // Definitely not stored, so the attempt is settled: the draft is no
       // longer unconfirmed and keeps no submission ID.
-      keep({ ...attempt, submissionId: null, attemptedBody: null });
+      keep({
+        ...attempt,
+        submissionId: null,
+        attemptedBody: null,
+        lectureClosed: true,
+      });
       setNotice({ kind: "session_closed" });
       setClosedLecture({
         sessionId: attempt.sessionId,

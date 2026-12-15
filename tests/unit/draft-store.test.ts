@@ -70,6 +70,7 @@ const draft: Draft = {
   sessionTitle: "L1",
   submissionId: null,
   attemptedBody: null,
+  lectureClosed: false,
 };
 
 test("a submission ID is kept for unchanged text and replaced when the text changes", () => {
@@ -165,4 +166,22 @@ test("a cleared draft stays cleared when storage refuses to remove it", () => {
   const next = { ...draft, body: "A newer question" };
   saveDraft(stuck, "event-r", next);
   assert.deepEqual(loadDraft(stuck, "event-r"), next);
+});
+
+test("a draft remembers that the server reported its lecture closed", () => {
+  const { storage } = storageWith();
+  const closed = { ...draft, lectureClosed: true };
+  saveDraft(storage, "event-c", closed);
+  assert.deepEqual(loadDraft(storage, "event-c"), closed);
+  // Drafts saved before this was remembered load as not closed.
+  const { storage: older } = storageWith({
+    "majlis:draft:event-o": JSON.stringify({
+      body: "Old text here",
+      sessionId: "s1",
+      sessionTitle: "L1",
+      submissionId: null,
+      attemptedBody: null,
+    }),
+  });
+  assert.deepEqual(loadDraft(older, "event-o"), { ...draft, lectureClosed: false });
 });

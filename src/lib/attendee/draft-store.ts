@@ -16,6 +16,9 @@ export type Draft = {
   // answers that the lecture had closed, since nothing was stored.
   submissionId: string | null;
   attemptedBody: string | null;
+  // The server answered that this draft's lecture had closed. Kept with the
+  // draft so a reload still knows, until a lecture check says otherwise.
+  lectureClosed: boolean;
 };
 
 const DEVICE_KEY = "majlis:device";
@@ -27,6 +30,8 @@ const draftSchema = z.object({
   sessionTitle: z.string(),
   submissionId: z.string().nullable(),
   attemptedBody: z.string().nullable(),
+  // Drafts saved before this was remembered load as not closed.
+  lectureClosed: z.boolean().default(false),
 });
 
 let memoryDeviceId: string | null = null;
