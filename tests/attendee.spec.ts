@@ -308,6 +308,50 @@ test("a draft the server reports as closed is kept and not sent anywhere", async
   });
 });
 
+test("a lecture the server reports as closed stays closed when the next check fails", async ({
+  page,
+}) => {
+  await withOwnLecture(async (lecture) => {
+    await openEvent(page, lecture.path);
+    await expect(page.getByText(lecture.title, { exact: true })).toBeVisible();
+    const body = uniqueQuestion();
+    await questionBox(page).fill(body);
+    // The lecture closes and every later check fails, so only the server's
+    // reply to the send says so.
+    await withDatabase((db) =>
+      db.query("update public.lecture_sessions set status='closed' where id=$1", [
+        lecture.id,
+      ]),
+    );
+    await page.route(stateRoute, (route) => route.abort());
+    const closedMessage = `'${lecture.title}' has closed, so your question wasn't sent. It's saved on this device.`;
+    const send = page.getByRole("button", { name: "Send question" });
+    await send.click();
+    await expect(page.getByText(closedMessage)).toBeVisible();
+    await expect(page.getByText("Questions closed", { exact: true })).toBeVisible();
+    await expect(send).toBeDisabled();
+    // Editing keeps the draft with its closed lecture.
+    const edited = `${body}?`;
+    await questionBox(page).fill(edited);
+    await expect(page.getByText(closedMessage)).toBeVisible();
+    await expect(send).toBeDisabled();
+    await expectNoAxeViolations(page);
+    // After a reload nothing is known yet, so the server is asked again.
+    await page.reload();
+    await expect(
+      page.getByText("We couldn't check for the current lecture.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+    await expect(questionBox(page)).toHaveValue(edited);
+    await send.click();
+    await expect(page.getByText(closedMessage)).toBeVisible();
+    await expect(send).toBeDisabled();
+    expect(await storedCount(body)).toBe(0);
+    expect(await storedCount(edited)).toBe(0);
+  });
+});
+
 test("an edited draft is sent as a new question, not as the failed one", async ({
   page,
 }) => {

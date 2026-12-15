@@ -93,6 +93,9 @@ export function AttendeeQuestionPanel({
   const sentRef = useRef<HTMLParagraphElement>(null);
   const clientRef = useRef<ReturnType<typeof createPublicSupabaseClient>>(null);
   const refreshRef = useRef<() => void>(() => {});
+  // Counts lecture checks as they start, so a reply can tell which checks
+  // began after it.
+  const checksRef = useRef(0);
   const wasSent = useRef(false);
 
   const online = useSyncExternalStore(
@@ -111,6 +114,13 @@ export function AttendeeQuestionPanel({
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // The lecture the server said had closed when a question was sent to it.
+  // It counts as closed until a lecture check started after that reply
+  // succeeds, even if checks keep failing.
+  const [closedLecture, setClosedLecture] = useState<{
+    sessionId: string;
+    afterCheck: number;
+  } | null>(null);
 
   function client() {
     clientRef.current ??= createPublicSupabaseClient();
@@ -130,6 +140,7 @@ export function AttendeeQuestionPanel({
       try {
         do {
           again = false;
+          const check = ++checksRef.current;
           try {
             const state = await fetchEventState(
               (clientRef.current ??= createPublicSupabaseClient()),
@@ -137,7 +148,12 @@ export function AttendeeQuestionPanel({
               eventSlug,
             );
             // An event unpublished while the page is open accepts nothing.
-            if (!stopped) setLecture({ kind: "ready", open: state?.session ?? null });
+            if (!stopped) {
+              setLecture({ kind: "ready", open: state?.session ?? null });
+              setClosedLecture((closed) =>
+                closed && check > closed.afterCheck ? null : closed,
+              );
+            }
           } catch {
             // Keep showing the last known lecture; the next check may succeed.
             if (!stopped)
@@ -179,10 +195,15 @@ export function AttendeeQuestionPanel({
     else clearDraft(browserStorage(), event.id);
   }
 
-  const open = lecture.kind === "ready" ? lecture.open : null;
+  const open =
+    lecture.kind === "ready" && lecture.open?.id !== closedLecture?.sessionId
+      ? lecture.open
+      : null;
   // The draft stays with the lecture that was open when typing started.
   const draftLectureClosed =
-    draft !== null && lecture.kind === "ready" && open?.id !== draft.sessionId;
+    draft !== null &&
+    (draft.sessionId === closedLecture?.sessionId ||
+      (lecture.kind === "ready" && open?.id !== draft.sessionId));
   const unconfirmed = isUnconfirmed(draft);
   // A send whose reply never arrived may have been stored before the lecture
   // closed. Only the server can tell, so "Try again" stays available and it
@@ -242,6 +263,10 @@ export function AttendeeQuestionPanel({
       // longer unconfirmed and keeps no submission ID.
       keep({ ...attempt, submissionId: null, attemptedBody: null });
       setNotice({ kind: "session_closed" });
+      setClosedLecture({
+        sessionId: attempt.sessionId,
+        afterCheck: checksRef.current,
+      });
       refreshRef.current();
     } else if (outcome.result === "rate_limited") {
       // Refused, so nothing was stored: the next send gets a new ID.
