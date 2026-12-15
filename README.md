@@ -39,11 +39,11 @@ npm run typecheck
 npm run test:unit
 npm run test:backend
 npm run build
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:e2e
 ```
 
-The browser suite runs the production build on port 3100. Build before running it. It checks four Chromium viewport sizes (1440, 768, 390 and 320px), the original shells and real staff sign-in/session behaviour. Backend tests require the isolated local Supabase stack, generated test environment and review seed. Screenshots/traces are written to ignored `test-results/`; the HTML report is in ignored `playwright-report/`.
+The browser suite runs the production build on port 3100. Build before running it. It checks four Chromium viewport sizes (1440, 768, 390 and 320px), the original shells and real staff sign-in/session behaviour, and runs the attendee page on WebKit as an iPhone 13. Backend tests require the isolated local Supabase stack, generated test environment and review seed. Screenshots/traces are written to ignored `test-results/`; the HTML report is in ignored `playwright-report/`.
 
 The same backend suite can run against the hosted staging Supabase project with `npm run staging:env` once, then `npm run test:backend:staging`; see [backend tests against hosted staging](docs/staging-tests.md). It never targets production.
 

@@ -97,7 +97,7 @@ npm run typecheck
 npm run test:unit
 npm run test:backend
 npm run build
-npx playwright install chromium
+npx playwright install chromium webkit
 npm run test:e2e
 ```
 
