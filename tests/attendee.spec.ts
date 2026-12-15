@@ -205,6 +205,12 @@ async function closeLecture(page: Page, id: string) {
   await expect(page.getByText("Questions closed", { exact: true })).toBeVisible();
 }
 
+// Changes a lecture without prompting the page to check it.
+async function setLectureStatus(id: string, status: "open" | "closed") {
+  await withDatabase((db) =>
+    db.query("update public.lecture_sessions set status=$2 where id=$1", [id, status]),
+  );
+}
 async function storedCount(body: string, sessionId?: string) {
   const result = await withDatabase((db) =>
     db.query(
@@ -319,11 +325,7 @@ test("a lecture the server reports as closed stays closed until a check succeeds
     await questionBox(page).fill(body);
     // The lecture closes and every later check fails, so only the server's
     // reply to the send says so.
-    await withDatabase((db) =>
-      db.query("update public.lecture_sessions set status='closed' where id=$1", [
-        lecture.id,
-      ]),
-    );
+    await setLectureStatus(lecture.id, "closed");
     await page.route(stateRoute, (route) => route.abort());
     const closedMessage = `'${lecture.title}' has closed, so your question wasn't sent. It's saved on this device.`;
     const send = page.getByRole("button", { name: "Send question" });
@@ -356,17 +358,52 @@ test("a lecture the server reports as closed stays closed until a check succeeds
     await expect(page.getByText("Questions closed", { exact: true })).toBeVisible();
     await expect(send).toBeDisabled();
     // Once the lecture reopens, the draft can be sent to it.
-    await withDatabase((db) =>
-      db.query("update public.lecture_sessions set status='open' where id=$1", [
-        lecture.id,
-      ]),
-    );
+    await setLectureStatus(lecture.id, "open");
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(page.getByText("Questions open", { exact: true })).toBeVisible();
     await send.click();
     await expect(page.getByText(sentMessage)).toBeVisible();
     expect(await storedCount(edited, lecture.id)).toBe(1);
     expect(await storedDraft(page)).toBeNull();
+  });
+});
+
+test("a draft refused as closed can be sent once its lecture reopens, even after a reload", async ({
+  page,
+}) => {
+  await withOwnLecture(async (lecture) => {
+    await openEvent(page, lecture.path);
+    await expect(page.getByText(lecture.title, { exact: true })).toBeVisible();
+    const body = uniqueQuestion();
+    await questionBox(page).fill(body);
+    await setLectureStatus(lecture.id, "closed");
+    const closedMessage = `'${lecture.title}' has closed, so your question wasn't sent. It's saved on this device.`;
+    const send = page.getByRole("button", { name: "Send question" });
+    await send.click();
+    await expect(page.getByText(closedMessage)).toBeVisible();
+    await expect(page.getByText("Questions closed", { exact: true })).toBeVisible();
+    await expect(send).toBeDisabled();
+    // A check after the lecture reopens shows it open, and nothing says it
+    // closed any more.
+    await setLectureStatus(lecture.id, "open");
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.getByText("Questions open", { exact: true })).toBeVisible();
+    await expect(page.getByText(closedMessage)).toHaveCount(0);
+    await expect(send).toBeEnabled();
+    // So a reload whose check fails does not treat it as closed again.
+    await page.route(stateRoute, (route) => route.abort());
+    await page.reload();
+    await expect(
+      page.getByText("We couldn't check for the current lecture.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+    await expect(questionBox(page)).toHaveValue(body);
+    await expect(page.getByText(closedMessage)).toHaveCount(0);
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(page.getByText(sentMessage)).toBeVisible();
+    expect(await storedCount(body, lecture.id)).toBe(1);
   });
 });
 

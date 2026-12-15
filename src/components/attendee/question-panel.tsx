@@ -25,7 +25,9 @@ import {
   clearDraft,
   getDeviceId,
   isUnconfirmed,
+  loadClosedLecture,
   loadDraft,
+  saveClosedLecture,
   saveDraft,
   submissionIdFor,
 } from "@/lib/attendee/draft-store";
@@ -47,7 +49,7 @@ type LectureState =
   | { kind: "unavailable" }
   | { kind: "ready"; open: Lecture | null };
 type Notice =
-  | { kind: "too_short" | "too_long" | "invalid" | "session_closed" }
+  | { kind: "too_short" | "too_long" | "invalid" }
   | { kind: "rate_limited"; minutes: number };
 
 const validationCopy = {
@@ -115,15 +117,20 @@ export function AttendeeQuestionPanel({
   const [sent, setSent] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   // The lecture the server said had closed when a question was sent to it.
-  // It counts as closed until a lecture check started after that reply
-  // succeeds, even if checks keep failing. The saved draft remembers it, so
-  // after a reload it counts as closed until the first check succeeds.
+  // It counts as closed until a lecture check started after that reply shows
+  // it open again, however many checks fail. It is saved on the device, so a
+  // reload still knows; every check after a reload starts after the reply.
   const [closedLecture, setClosedLecture] = useState<{
     sessionId: string;
     afterCheck: number;
-  } | null>(() =>
-    draft?.lectureClosed ? { sessionId: draft.sessionId, afterCheck: 0 } : null,
-  );
+  } | null>(() => {
+    const sessionId = loadClosedLecture(browserStorage(), event.id);
+    return sessionId ? { sessionId, afterCheck: 0 } : null;
+  });
+  const closedSessionId = closedLecture?.sessionId ?? null;
+  useEffect(() => {
+    saveClosedLecture(browserStorage(), event.id, closedSessionId);
+  }, [event.id, closedSessionId]);
 
   function client() {
     clientRef.current ??= createPublicSupabaseClient();
@@ -154,7 +161,11 @@ export function AttendeeQuestionPanel({
             if (!stopped) {
               setLecture({ kind: "ready", open: state?.session ?? null });
               setClosedLecture((closed) =>
-                closed && check > closed.afterCheck ? null : closed,
+                closed &&
+                check > closed.afterCheck &&
+                state?.session?.id === closed.sessionId
+                  ? null
+                  : closed,
               );
             }
           } catch {
@@ -235,7 +246,6 @@ export function AttendeeQuestionPanel({
         sessionTitle: open.title,
         submissionId: null,
         attemptedBody: null,
-        lectureClosed: false,
       });
   }
 
@@ -248,12 +258,7 @@ export function AttendeeQuestionPanel({
       return;
     }
     // Saved before sending, so a retry after a reload reuses the same ID.
-    // Sending is allowed only once the lecture is no longer known to be
-    // closed.
-    const attempt = {
-      ...submissionIdFor(draft, () => crypto.randomUUID()),
-      lectureClosed: false,
-    };
+    const attempt = submissionIdFor(draft, () => crypto.randomUUID());
     keep(attempt);
     setNotice(null);
     setSending(true);
@@ -270,13 +275,9 @@ export function AttendeeQuestionPanel({
     } else if (outcome.result === "session_closed") {
       // Definitely not stored, so the attempt is settled: the draft is no
       // longer unconfirmed and keeps no submission ID.
-      keep({
-        ...attempt,
-        submissionId: null,
-        attemptedBody: null,
-        lectureClosed: true,
-      });
-      setNotice({ kind: "session_closed" });
+      keep({ ...attempt, submissionId: null, attemptedBody: null });
+      // The closed message follows the lecture's state, so it goes once a
+      // later check shows the lecture open again.
       setClosedLecture({
         sessionId: attempt.sessionId,
         afterCheck: checksRef.current,
@@ -302,11 +303,7 @@ export function AttendeeQuestionPanel({
     status = draft
       ? "You're offline. Your question is saved on this device and you can send it when you're back online."
       : "You're offline. You can write your question now and send it when you're back online.";
-  else if (
-    draft &&
-    !sending &&
-    (draftLectureClosed || notice?.kind === "session_closed")
-  )
+  else if (draft && !sending && draftLectureClosed)
     status = unconfirmed
       ? `We couldn't confirm that your question reached '${draft.sessionTitle}' before it closed. Tap Try again to check.`
       : `'${draft.sessionTitle}' has closed, so your question wasn't sent. It's saved on this device.`;

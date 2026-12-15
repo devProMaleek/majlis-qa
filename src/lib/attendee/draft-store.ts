@@ -16,13 +16,11 @@ export type Draft = {
   // answers that the lecture had closed, since nothing was stored.
   submissionId: string | null;
   attemptedBody: string | null;
-  // The server answered that this draft's lecture had closed. Kept with the
-  // draft so a reload still knows, until a lecture check says otherwise.
-  lectureClosed: boolean;
 };
 
 const DEVICE_KEY = "majlis:device";
 const draftKey = (eventId: string) => `majlis:draft:${eventId}`;
+const closedKey = (eventId: string) => `majlis:closed:${eventId}`;
 
 const draftSchema = z.object({
   body: z.string(),
@@ -30,8 +28,6 @@ const draftSchema = z.object({
   sessionTitle: z.string(),
   submissionId: z.string().nullable(),
   attemptedBody: z.string().nullable(),
-  // Drafts saved before this was remembered load as not closed.
-  lectureClosed: z.boolean().default(false),
 });
 
 let memoryDeviceId: string | null = null;
@@ -100,6 +96,25 @@ export function clearDraft(storage: Storage | null, eventId: string) {
   // or deleted question does not come back while this page is open.
   if (remove(storage, draftKey(eventId))) memoryDrafts.delete(eventId);
   else memoryDrafts.set(eventId, null);
+}
+
+// The lecture the server said had closed when a question was sent to it,
+// kept so that after a reload the page still knows while lecture checks fail.
+// Nothing is kept when storage refuses; the server still checks every send.
+export function loadClosedLecture(
+  storage: Storage | null,
+  eventId: string,
+): string | null {
+  return read(storage, closedKey(eventId)) || null;
+}
+
+export function saveClosedLecture(
+  storage: Storage | null,
+  eventId: string,
+  sessionId: string | null,
+) {
+  if (sessionId) write(storage, closedKey(eventId), sessionId);
+  else remove(storage, closedKey(eventId));
 }
 
 // True while a send of this exact question may have been stored but was never

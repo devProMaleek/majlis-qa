@@ -5,7 +5,9 @@ import {
   clearDraft,
   getDeviceId,
   isUnconfirmed,
+  loadClosedLecture,
   loadDraft,
+  saveClosedLecture,
   saveDraft,
   submissionIdFor,
 } from "../../src/lib/attendee/draft-store";
@@ -70,7 +72,6 @@ const draft: Draft = {
   sessionTitle: "L1",
   submissionId: null,
   attemptedBody: null,
-  lectureClosed: false,
 };
 
 test("a submission ID is kept for unchanged text and replaced when the text changes", () => {
@@ -168,20 +169,27 @@ test("a cleared draft stays cleared when storage refuses to remove it", () => {
   assert.deepEqual(loadDraft(stuck, "event-r"), next);
 });
 
-test("a draft remembers that the server reported its lecture closed", () => {
-  const { storage } = storageWith();
-  const closed = { ...draft, lectureClosed: true };
-  saveDraft(storage, "event-c", closed);
-  assert.deepEqual(loadDraft(storage, "event-c"), closed);
-  // Drafts saved before this was remembered load as not closed.
-  const { storage: older } = storageWith({
-    "majlis:draft:event-o": JSON.stringify({
-      body: "Old text here",
-      sessionId: "s1",
-      sessionTitle: "L1",
-      submissionId: null,
-      attemptedBody: null,
-    }),
-  });
-  assert.deepEqual(loadDraft(older, "event-o"), { ...draft, lectureClosed: false });
+test("the lecture the server reported closed is remembered per event", () => {
+  const { storage, values } = storageWith();
+  assert.equal(loadClosedLecture(storage, "event-c"), null);
+  saveClosedLecture(storage, "event-c", "s1");
+  assert.equal(loadClosedLecture(storage, "event-c"), "s1");
+  assert.equal(loadClosedLecture(storage, "event-d"), null);
+  saveClosedLecture(storage, "event-c", null);
+  assert.equal(loadClosedLecture(storage, "event-c"), null);
+  assert.equal(values.size, 0);
+  // Storage that is missing or refuses is ignored.
+  saveClosedLecture(null, "event-c", "s1");
+  assert.equal(loadClosedLecture(null, "event-c"), null);
+  const refusing = {
+    ...storage,
+    getItem() {
+      throw new Error("SecurityError");
+    },
+    setItem() {
+      throw new Error("QuotaExceededError");
+    },
+  } satisfies Storage;
+  saveClosedLecture(refusing, "event-c", "s1");
+  assert.equal(loadClosedLecture(refusing, "event-c"), null);
 });
