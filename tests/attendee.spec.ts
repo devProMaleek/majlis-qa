@@ -67,6 +67,7 @@ const sentMessage = "Question sent. Only the moderators will see it.";
 // After a lost reply the phone cannot know whether the question was stored.
 const unconfirmedMessage =
   "We couldn't confirm that your question was sent. It's saved on this device. Tap Try again to check.";
+const stateRoute = "**/rest/v1/rpc/attendee_event_state";
 
 async function storedDraft(page: Page) {
   return page.evaluate(() => {
@@ -410,6 +411,35 @@ test("an invalid reply keeps the draft as unsent", async ({ page }) => {
     submissionId: null,
     attemptedBody: null,
   });
+});
+
+test("a saved draft stays visible and sendable while the lecture cannot be checked", async ({
+  page,
+}) => {
+  await openEvent(page);
+  await expect(
+    page.getByText("Understanding Our Deen", { exact: true }),
+  ).toBeVisible();
+  const body = uniqueQuestion();
+  await questionBox(page).fill(body);
+  await page.route(stateRoute, (route) => route.abort());
+  await page.reload();
+  await expect(
+    page.getByText("We couldn't check for the current lecture.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(questionBox(page)).toHaveValue(body);
+  await expectNoAxeViolations(page);
+  // The draft is tied to its lecture, so the server can still accept it.
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByText(sentMessage)).toBeVisible();
+  const stored = await withDatabase((db) =>
+    db.query("select count(*)::int as count from public.questions where body = $1", [
+      body,
+    ]),
+  );
+  expect(stored.rows).toEqual([{ count: 1 }]);
 });
 
 test("a published event with nothing open shows the closed state", async ({

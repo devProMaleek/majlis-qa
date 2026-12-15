@@ -188,7 +188,11 @@ export function AttendeeQuestionPanel({
   // closed. Only the server can tell, so "Try again" stays available and it
   // answers either "accepted" (it was stored) or "session_closed" (it wasn't).
   const blockedByClosedLecture = draftLectureClosed && !unconfirmed;
-  const showForm = lecture.kind === "ready" && (open !== null || draft !== null);
+  // A saved draft stays visible, and can be sent, even when the lecture check
+  // fails: it is tied to its lecture and the server decides.
+  const showForm =
+    (lecture.kind === "ready" && open !== null) ||
+    (lecture.kind !== "loading" && draft !== null);
   const body = draft?.body ?? "";
   const length = questionLength(body);
   const validation =
