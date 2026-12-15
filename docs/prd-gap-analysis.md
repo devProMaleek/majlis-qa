@@ -85,7 +85,8 @@ Updated 14 December 2026 for the attendee page (PR C): the public question submi
 | --- | --- | --- |
 | FR-MOD-001 View questions for authorised sessions | Partly | RLS allows the reads (tested). The moderator screen is a preview with invented questions. |
 | FR-MOD-002, FR-MOD-012, FR-MOD-013 Live updates, connection status, reconciliation | Not met | No Realtime. The preview shows a "Not connected" badge. |
-| FR-MOD-003, FR-MOD-004, FR-MOD-006, FR-MOD-011 Filters, search, selected queue, reading mode | Preview only | Present in `/preview/moderator` over sample data. |
+| FR-MOD-003, FR-MOD-004, FR-MOD-006 Filters, search, selected queue | Preview only | `/preview/moderator` filters sample questions by status, including a Selected tab, and searches their text and ID. |
+| FR-MOD-011 Reading mode | Not met | The preview only describes reading mode; its "Open reading mode" button is disabled. |
 | FR-MOD-005, FR-MOD-007 to FR-MOD-010 Select, answer, dismiss, restore, reopen | Not met | The four status values match the PRD. No transition function enforces the section 9 table, and direct updates are denied. |
 | FR-MOD-014 No silent overwrites | Partly | `questions.revision` increments on every update, ready for conditional updates. Nothing uses it yet. |
 | FR-MOD-015 Audit trail | Not met | No Question Activity table. |
@@ -107,7 +108,7 @@ Present: Organisation, Organisation Membership, Event, Lecture Session, Moderato
 - **Responsive layout:** the Tailwind breakpoints match the PRD's bands (640 and 1024 px), and browser tests run at 320, 390, 768 and 1440 px. There is no desktop sidebar at 1024 px and above; every screen uses the same top navigation.
 - **Design source:** the screens follow ARCHIVE frames. The FINAL frames are the approved direction, and the rebuild is open (follow-up F6).
 - **Attendee screen:** has the question input, character counter, submit action (disabled) and privacy note. Event branding and session indicator use sample data. No real submission feedback.
-- **Moderator screen:** a preview of counts, filters, search, queue, detail panel and reading mode. No live connection status or real actions.
+- **Moderator screen:** a preview of counts, filters, search, queue and detail panel. Reading mode is only described; its button is disabled. No live connection status or real actions.
 - **Administrator screen:** a preview of the overview, setup checklist, sessions, team and QR entry points. All actions are disabled.
 
 ## Non-functional requirements (section 13)
