@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 import { Client } from "pg";
 import { demo, testBackendConfig } from "../scripts/seed-local-backend";
 import { expectNoAxeViolations } from "./support/axe";
@@ -281,10 +281,11 @@ test("a draft the server reports as closed is kept and not sent anywhere", async
       page.getByText(unconfirmedMessage),
     ).toBeVisible();
     await closeLecture(page, lecture.id);
-    const replies: unknown[] = [];
-    page.on("response", async (response) => {
-      if (response.url().includes("/rpc/submit_question"))
-        replies.push(await response.json());
+    // Recorded as they arrive and read afterwards: reading a body takes
+    // longer than the page takes to show the reply.
+    const replies: Response[] = [];
+    page.on("response", (response) => {
+      if (response.url().includes("/rpc/submit_question")) replies.push(response);
     });
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(
@@ -292,7 +293,7 @@ test("a draft the server reports as closed is kept and not sent anywhere", async
         `'${lecture.title}' has closed, so your question wasn't sent. It's saved on this device.`,
       ),
     ).toBeVisible();
-    expect(replies).toEqual([
+    expect(await Promise.all(replies.map((reply) => reply.json()))).toEqual([
       expect.objectContaining({ result: "session_closed" }),
     ]);
     await expect(questionBox(page)).toHaveValue(body);
