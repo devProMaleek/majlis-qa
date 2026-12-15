@@ -52,7 +52,7 @@ Last updated 14 December 2026. This page describes what exists today. Historical
 | Unit (45 tests) | `npm run test:unit` | Locally and in CI |
 | Backend (71 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
 | Backend against hosted staging | `npm run test:backend:staging` | By hand only; needs staging credentials (see [staging-tests.md](staging-tests.md)) |
-| Browser (153 runs: 34 tests at 4 Chromium viewport widths, plus the 17 attendee tests on WebKit as an iPhone 13). Axe checks WCAG 2.2 AA rules | `npm run test:e2e` | Locally and in CI |
+| Browser (158 runs: 35 tests at 4 Chromium viewport widths, plus the 18 attendee tests on WebKit as an iPhone 13). Axe checks WCAG 2.2 AA rules | `npm run test:e2e` | Locally and in CI |
 | Lint, typecheck, production build | `npm run lint`, `npm run typecheck`, `npm run build` | Locally and in CI |
 
 **CI** (`.github/workflows/ci.yml`) runs on every pull request to `main`, in two jobs:
