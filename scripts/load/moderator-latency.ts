@@ -128,40 +128,48 @@ async function listen(
     clearTimeout(signalTimer);
     clearInterval(safetyReload);
   };
-  await reload();
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error("Joining the lecture's signals timed out.")),
-      15_000,
-    );
-    client
-      .channel(`questions:${sessionId}`, { config: { private: true } })
-      .on("broadcast", { event: "changed" }, (message) => {
-        const id = (message.payload as { question_id?: string }).question_id;
-        if (id && !listener.signalled.has(id)) listener.signalled.set(id, Date.now());
-        onSignal();
-        signalTimer ??= setTimeout(() => {
-          signalTimer = undefined;
-          void reload();
-        }, SIGNAL_RELOAD_DELAY_MS);
-      })
-      .on("broadcast", { event: "probe" }, () => {
-        listener.probed = true;
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          clearTimeout(timer);
-          resolve();
-        } else if (status !== "CLOSED") {
-          clearTimeout(timer);
-          reject(
-            new Error(
-              `Joining the lecture's signals failed (${status}). Is the review moderator assigned to it?`,
-            ),
-          );
-        }
-      });
-  });
+  // measure() stops a listener only once it has one, so a failed join
+  // cleans up here; otherwise the 30-second reloads would keep running.
+  try {
+    await reload();
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("Joining the lecture's signals timed out.")),
+        15_000,
+      );
+      client
+        .channel(`questions:${sessionId}`, { config: { private: true } })
+        .on("broadcast", { event: "changed" }, (message) => {
+          const id = (message.payload as { question_id?: string }).question_id;
+          if (id && !listener.signalled.has(id)) listener.signalled.set(id, Date.now());
+          onSignal();
+          signalTimer ??= setTimeout(() => {
+            signalTimer = undefined;
+            void reload();
+          }, SIGNAL_RELOAD_DELAY_MS);
+        })
+        .on("broadcast", { event: "probe" }, () => {
+          listener.probed = true;
+        })
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            clearTimeout(timer);
+            resolve();
+          } else if (status !== "CLOSED") {
+            clearTimeout(timer);
+            reject(
+              new Error(
+                `Joining the lecture's signals failed (${status}). Is the review moderator assigned to it?`,
+              ),
+            );
+          }
+        });
+    });
+  } catch (error) {
+    listener.stop();
+    await client.realtime.disconnect();
+    throw error;
+  }
   return listener;
 }
 
