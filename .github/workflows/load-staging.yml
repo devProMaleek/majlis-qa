@@ -32,7 +32,7 @@ on:
         description: Share of the full hall, 1 for 1,100 attendees
         default: "1"
       poll-minutes:
-        description: Minutes each attendee keeps checking for the open lecture
+        description: Minutes each attendee keeps checking for the open lecture (1 to 15)
         default: "10"
 
 permissions:
@@ -73,5 +73,8 @@ jobs:
         run: |
           [[ "$SESSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "The lecture ID isn't a UUID."; exit 1; }
           [[ "$ORG" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && "$EVENT" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "The organisation and event must be slugs."; exit 1; }
-          [[ "$SCALE" =~ ^[0-9]+(\.[0-9]+)?$ && "$POLL_MINUTES" =~ ^[0-9]+$ ]] || { echo "Scale and minutes must be numbers."; exit 1; }
+          [[ "$SCALE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "The scale must be a number."; exit 1; }
+          # With the 2-minute ramp and start-up, 15 minutes of checking fits
+          # well inside the job's 25-minute limit.
+          [[ "$POLL_MINUTES" =~ ^([1-9]|1[0-5])$ ]] || { echo "The minutes must be a whole number from 1 to 15."; exit 1; }
           node scripts/load/run-attendee-load.mjs --session "$SESSION" --org "$ORG" --event "$EVENT" --scale "$SCALE" --poll-minutes "$POLL_MINUTES"
