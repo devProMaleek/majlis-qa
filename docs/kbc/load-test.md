@@ -40,7 +40,7 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
 
 ## Running it
 
-1. Start listening as the moderators, and wait for "Listening":
+1. Run one test at a time. Before starting, make sure no earlier run of the workflow is queued or in progress (`gh run list --workflow load-staging.yml --limit 3`) and that step 3 has removed the last run's questions: a listener started while an earlier run is still ramping up would measure that run's questions, not the next one's. Then start listening as the moderators, and wait for "Listening":
 
    ```sh
    npm run load:latency -- --session a4000000-0000-4000-8000-000000000004
