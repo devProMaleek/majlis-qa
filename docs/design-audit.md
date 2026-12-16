@@ -115,7 +115,7 @@ The FINAL moderator frames show neither session controls nor a reading view, onl
 | Font size buttons ("A−", "A+") and "QUESTION #103 · SELECTED" | Not built. Type scales with the screen instead, and "n of m" shows the place in the selected list; the question's number from the list is not shown yet. |
 | Shortcuts | Left and Right arrows move between questions, Escape closes and returns focus to "Open reading mode". Other keys are left to the browser. |
 | A question leaving the selected list while it is shown | The question now in its place shows; at the end of the list, the last one. Marking a question answered therefore moves on to the next. Each question starts at the top, whatever the last one was scrolled to. |
-| "Mark answered" failing | Not designed. The message shows above the bottom bar. If the moderator has moved on, or the question has left the list, it starts "About the question you marked answered:"; it still shows when no selected question is left. While a question waits for its reply, neither reading mode nor the list can act on it. |
+| "Mark answered" failing | Not designed. The message shows above the bottom bar. If the moderator has moved on, or the question has left the list, it names the question by its opening words ("About '<first 60 characters>…':"); it still shows when no selected question is left. While a question waits for its reply, neither reading mode nor the list can act on it, and reading mode marks no other question until the reply arrives. |
 | Screen sleep | The view asks the browser to keep the screen on while it is open, where the browser allows it. |
 
 ## Scope boundary
