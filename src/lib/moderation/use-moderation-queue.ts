@@ -46,7 +46,7 @@ const SIGNAL_RELOAD_DELAY_MS = 250;
 const SECOND_JOIN_RELOAD_MS = 2_000;
 // Catches anything a dropped signal missed, and keeps the list current when
 // Realtime cannot connect at all.
-const SAFETY_RELOAD_MS = 30_000;
+export const SAFETY_RELOAD_MS = 30_000;
 const MAX_RESUBSCRIBE_DELAY_MS = 30_000;
 // A request lost on a poor connection must not hold up every later reload.
 const REQUEST_TIMEOUT_MS = 10_000;

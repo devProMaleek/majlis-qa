@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Brand } from "@/components/brand";
 import { ModeratorWorkspace } from "@/components/moderator/moderator-workspace";
-import { SessionStatusBadge } from "@/components/moderator/session-status-badge";
 import { requireModeratedSession } from "@/lib/auth/access";
 
 export const metadata: Metadata = { title: "Moderate questions" };
@@ -17,20 +16,8 @@ async function ModeratorScreen({
 }) {
   const { sessionId } = await params;
   const { session } = await requireModeratedSession(sessionId);
-  return (
-    <>
-      <div className="flex flex-col gap-2">
-        <p className="body-copy" dir="auto">
-          {session.eventName}
-        </p>
-        <h1 className="page-title break-words" dir="auto">
-          {session.title}
-        </h1>
-        <SessionStatusBadge status={session.status} />
-      </div>
-      <ModeratorWorkspace sessionId={session.id} />
-    </>
-  );
+  // Keyed so moving to another lecture starts its screen afresh.
+  return <ModeratorWorkspace key={session.id} session={session} />;
 }
 
 // The lecture ID is only known per request, so it is read inside Suspense

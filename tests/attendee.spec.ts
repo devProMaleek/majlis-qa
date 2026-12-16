@@ -775,15 +775,25 @@ test("short codes redirect regardless of case", async ({ page }) => {
   for (const code of ["/practice", "/PRACTICE", "/Practice"]) {
     await page.goto(code);
     await expect(page).toHaveURL(/\/e\/dcl\/moderator-practice$/);
+    // The event, not a lecture: tests/session-control.spec.ts changes which
+    // practice lecture is open while this runs.
     await expect(
-      page.getByText("Practice Lecture 1", { exact: true }),
+      page.getByText("Moderator Practice", { exact: true }),
     ).toBeVisible();
+    // The lecture check and Next's link prefetches have finished, so the
+    // next navigation doesn't cut them off: WebKit reports a cut-off fetch
+    // as a page error.
+    await expect(
+      page.getByText(/^(Accepting questions|Questions closed)$/),
+    ).toBeVisible();
+    await page.waitForLoadState("networkidle");
   }
   for (const code of ["/no-such-code", "/kbc-2026", "/practice-"]) {
     await page.goto(code);
     await expect(
       page.getByRole("heading", { name: "Page not found" }),
     ).toBeVisible();
+    await page.waitForLoadState("networkidle");
   }
 });
 
