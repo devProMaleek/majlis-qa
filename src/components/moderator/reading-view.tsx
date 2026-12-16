@@ -82,7 +82,10 @@ export function ReadingView({
     id: questions[0]?.id ?? null,
     index: 0,
   }));
-  const [notice, setNotice] = useState<string | null>(null);
+  // The question a failed "Mark answered" was for, with what went wrong.
+  const [notice, setNotice] = useState<{ id: string; message: string } | null>(
+    null,
+  );
   useScreenWakeLock();
 
   const found = questions.findIndex((question) => question.id === shown.id);
@@ -90,6 +93,13 @@ export function ReadingView({
     found >= 0 ? found : Math.max(0, Math.min(shown.index, questions.length - 1));
   const current: ModerationQuestion | undefined = questions[index];
   const pending = current !== undefined && pendingIds.has(current.id);
+  // A reply can arrive after the moderator has moved on, or after its
+  // question has left the list, so it says which question it is about.
+  const noticeText =
+    notice &&
+    (notice.id === current?.id
+      ? notice.message
+      : `About the question you marked answered: ${notice.message}`);
 
   // Remember where the question on screen is now, so that if it leaves the
   // list the one that takes its place is shown, not one further on. Set
@@ -115,9 +125,10 @@ export function ReadingView({
 
   async function answer() {
     if (!current || pending || disabled) return;
+    const question = current;
     setNotice(null);
-    const result = await onAnswer(current);
-    if (!result.ok) setNotice(result.message);
+    const result = await onAnswer(question);
+    if (!result.ok) setNotice({ id: question.id, message: result.message });
   }
 
   return (
@@ -171,48 +182,52 @@ export function ReadingView({
           )}
         </div>
 
-        {current && (
+        {/* The notice shows even when no question is left: answering the
+            last one can fail after the list has dropped it. */}
+        {(current || noticeText) && (
           <div className="flex flex-col gap-3 border-t bg-card px-5 py-4 sm:px-8">
-            {notice && (
+            {noticeText && (
               <p role="alert" className="text-sm break-words text-destructive">
-                {notice}
+                {noticeText}
               </p>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex gap-2">
+            {current && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    aria-disabled={index === 0 || undefined}
+                    className={unavailable}
+                    onClick={() => go(index - 1)}
+                  >
+                    <ChevronLeftIcon aria-hidden />
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    aria-disabled={index >= questions.length - 1 || undefined}
+                    className={unavailable}
+                    onClick={() => go(index + 1)}
+                  >
+                    Next
+                    <ChevronRightIcon aria-hidden />
+                  </Button>
+                </div>
                 <Button
                   type="button"
-                  variant="outline"
                   size="lg"
-                  aria-disabled={index === 0 || undefined}
+                  aria-disabled={disabled || pending || undefined}
                   className={unavailable}
-                  onClick={() => go(index - 1)}
+                  onClick={() => void answer()}
                 >
-                  <ChevronLeftIcon aria-hidden />
-                  Previous
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  aria-disabled={index >= questions.length - 1 || undefined}
-                  className={unavailable}
-                  onClick={() => go(index + 1)}
-                >
-                  Next
-                  <ChevronRightIcon aria-hidden />
+                  Mark answered
                 </Button>
               </div>
-              <Button
-                type="button"
-                size="lg"
-                aria-disabled={disabled || pending || undefined}
-                className={unavailable}
-                onClick={() => void answer()}
-              >
-                Mark answered
-              </Button>
-            </div>
+            )}
           </div>
         )}
       </DialogContent>

@@ -740,6 +740,8 @@ async function withOwnLecture(
   }
 }
 
+const lostReply =
+  "Couldn't confirm the change. Check the question's status before trying again.";
 const noSelected =
   "No selected questions. Select questions from the list to read them here.";
 
@@ -774,6 +776,66 @@ test("reading mode starts each question at the top", async ({
     await reader.getByRole("button", { name: "Next", exact: true }).click();
     await expect(reader.getByText("2 of 2", { exact: true })).toBeVisible();
     expect(await scroller.evaluate((element) => element.scrollTop)).toBe(0);
+  });
+});
+
+test("a lost reply for the last selected question still shows in reading mode", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  const body = `Is it permissible to combine prayers when travelling? ${token()}`;
+  await withOwnLecture([body], async (path) => {
+    await openModeratorScreen(page, path);
+    // The change saves, but its reply never arrives.
+    await page.route("**/rest/v1/rpc/transition_question", async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    const reader = await openReadingMode(page);
+    await expect(reader.getByText(body, { exact: true })).toBeVisible();
+    await reader
+      .getByRole("button", { name: "Mark answered", exact: true })
+      .click();
+    // The refreshed list no longer has it as selected.
+    await expect(reader.getByText(noSelected, { exact: true })).toBeVisible();
+    await expect(reader.getByRole("alert")).toHaveText(
+      `About the question you marked answered: ${lostReply}`,
+    );
+  });
+});
+
+test("a failed answer in reading mode says which question it was about", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  const word = token();
+  const first = `What does sabr mean in hardship? ${word}`;
+  const second = `How do we keep our prayers on time? ${word}`;
+  await withOwnLecture([first, second], async (path) => {
+    await openModeratorScreen(page, path);
+    const answers = await holdAnswers(page, (route) => route.abort());
+    const reader = await openReadingMode(page);
+    await expect(reader.getByText(first, { exact: true })).toBeVisible();
+    const markAnswered = reader.getByRole("button", {
+      name: "Mark answered",
+      exact: true,
+    });
+
+    // The first question's reply fails after the moderator has moved on.
+    await markAnswered.click();
+    await expect.poll(answers.waiting).toBe(1);
+    await reader.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(reader.getByText(second, { exact: true })).toBeVisible();
+    answers.release();
+    await expect(reader.getByRole("alert")).toHaveText(
+      `About the question you marked answered: ${lostReply}`,
+    );
+
+    // A failure for the question on screen is shown as it is.
+    await markAnswered.click();
+    await expect.poll(answers.waiting).toBe(1);
+    answers.release();
+    await expect(reader.getByRole("alert")).toHaveText(lostReply);
   });
 });
 
