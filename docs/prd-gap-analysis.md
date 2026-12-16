@@ -8,11 +8,13 @@ Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 an
 
 Updated 15 December 2026 for session controls and reading mode (PR E): the summary, BR-007, FR-SES-005 to FR-SES-010, FR-QST-002 to FR-QST-004, FR-MOD-011, the moderator role, the moderator screen, M3, M5 and AC-003.
 
+Updated 16 December 2026 for KBC readiness (PR F): the summary, BR-004, privacy, load, M6, AC-004, and the new [KBC pilot deviations](#kbc-pilot-deviations-prd-section-21) section. Some rows from before PR C still describe the sample attendee page and the missing submission and moderation paths (among them BR-005, BR-009, BR-015, M4, AC-005 to AC-009, AC-016, AC-017 and the attendee role and screen notes); they are out of date until a full refresh.
+
 ## Summary
 
 - **Matches the PRD:** the data model's core entities, tenant isolation, one open session per event, the session and question status values, manual session state changes protected against conflicting requests, staff-only question reads, disabled public sign-up, the visual tokens and Inter typography.
 - **Prepared in the database but not usable yet:** event and session creation by organisation admins through the Data API; no screen calls it.
-- **Missing:** the admin screens (publishing and archiving, invitations, staff management; staff open and close sessions from the moderator screen), QR codes, the platform administrator role, retention, monitoring and load testing.
+- **Missing:** the admin screens (publishing and archiving, invitations, staff management; staff open and close sessions from the moderator screen), QR code management in the app (a script makes the printed code), the platform administrator role, automated retention (the KBC policy is documented), monitoring, and a load test run on hosted infrastructure (the scripts exist).
 - **Conflicts to resolve:**
   - ~~Moderators cannot open or close sessions, although the PRD lets assigned moderators do so.~~ Resolved: assigned moderators can (PR #8).
   - ~~The database accepts 1-character questions, while the PRD minimum is 10.~~ Resolved: the minimum is 10 (PR #7).
@@ -26,7 +28,7 @@ Updated 15 December 2026 for session controls and reading mode (PR E): the summa
 | Rule | State | Notes |
 | --- | --- | --- |
 | BR-001 to BR-003 (organisations own events; events own sessions) | Met | Foreign keys, including composite keys that block cross-tenant links (`database.test.ts`). |
-| BR-004 Stable public QR-code URL | Partly | `/e/{organisationSlug}/{eventSlug}` uses slugs that cannot change, even with privileged SQL. The route resolves only the hard-coded sample `dcl/kbc-2026`, and no QR code is generated. |
+| BR-004 Stable public QR-code URL | Met for KBC | `/e/{organisationSlug}/{eventSlug}` uses slugs that cannot change, even with privileged SQL, and reads the published event from the database. `npm run qr` makes print-ready SVG and PNG files for that address, only after checking it answers 200 rather than redirecting to the Vercel login. There is no QR management in the app. |
 | BR-005 Public page resolves the active session | Not met | RLS lets anonymous clients read only the open session of a published event, but the page does not query it; it shows sample data. |
 | BR-006 One session accepting questions | Met | Partial unique index plus `set_session_status`, tested under concurrent activation (`concurrency.test.ts`). |
 | BR-007 Manual opening and closing | Met | Only `set_session_status` changes status; there is no automatic scheduling. The moderator screen's "Open questions" and "Close questions" buttons call it. |
@@ -122,10 +124,10 @@ Present: Organisation, Organisation Membership, Event, Lecture Session, Moderato
 | Performance | Not measured. Production Supabase and staging are in us-east-1; the pilot is in Lagos, and nothing has been measured from Nigerian mobile networks (follow-up F8). |
 | Reliability | The attendee page keeps an unsent draft on the device and retries with the same submission ID. The moderator screen reloads from the database after reconnecting, gives up on a request after 10 seconds, and keeps reading the list every 30 seconds when Realtime cannot connect (`moderator.spec.ts`). Neither has been tried on venue networks. |
 | Security | Authentication, RLS and grants are enforced and tested; SECURITY DEFINER functions are pinned and hidden. The app's browser and server code uses only the publishable key. The Vercel production runtime still holds unused elevated Supabase keys (follow-up F4). No audit trail for administrative actions. |
-| Privacy | Attendees are anonymous by design. No retention or deletion policy is documented or enforced (section 19 proposes 30 days after the event). |
+| Privacy | Attendees are anonymous by design. Retention is documented for KBC only: its questions and their activity are deleted with reviewed SQL on or after 25 January 2027, 30 days after the event as section 19 proposes ([kbc/setup.md](kbc/setup.md#7-retention)). Deletion is not automated, and there is no general policy for later events yet. |
 | Accessibility | Axe checks WCAG 2.0, 2.1 and 2.2 A and AA rules on the preview screens, the staff sign-in flow, the staff lecture list, the moderator screen, the home page and the attendee page in each state (open, sent, too short, unsent, offline, rate limited, closed, not found) at four Chromium widths, and the attendee page on WebKit as an iPhone 13. No manual screen-reader or keyboard review recorded for real workflows. |
 | Monitoring | None. The PRD leaves the tool to be chosen (section 15). |
-| Load | No load test. The product owner expects over 1,000 attendees per lecture at KBC (14 December 2026); the production plans are Supabase Free and Vercel Hobby. |
+| Load | Not yet run on hosted infrastructure. The product owner expects over 1,000 attendees per lecture at KBC (14 December 2026); the production plans are Supabase Free and Vercel Hobby. The load-test scripts and pass bar are in [kbc/load-test.md](kbc/load-test.md); they passed at a hundredth of the volume on the local stack on 16 December 2026, and the staging run is hosted checkpoint H7. |
 
 ## Technology (section 15)
 
@@ -141,7 +143,7 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | M3 Events and sessions | Schema, admin Data API access and the session state function done; staff open and close sessions on the moderator screen. No publishing, archiving, event or session setup UI, or real public URL. |
 | M4 Attendee questions | Not started beyond the preview and database constraints. |
 | M5 Moderation | Done locally: status changes with an audit trail, Realtime signals, the live moderator screen, session controls and reading mode. Not yet on staging or production. |
-| M6 Event readiness | Not started, except CI and automated accessibility checks on previews. |
+| M6 Event readiness | In progress. CI and automated accessibility checks run on every pull request. For KBC, the QR script, setup SQL, runbook and load-test scripts are written (PR F); the hosted checkpoints (public production page, plans, load test, rehearsal, setup) are outstanding. |
 | M7 KBC pilot | Not started. |
 
 ## Acceptance criteria (section 17)
@@ -151,7 +153,7 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | AC-001 Admin creates and publishes an event | Not met (create through the Data API only; publishing needs privileged SQL) |
 | AC-002 Multiple sessions per event | Met in the database; no UI |
 | AC-003 No multiple open sessions | Met in the database (tested) and on the moderator screen, which names the lecture still open |
-| AC-004 QR code links to a stable URL | Not met |
+| AC-004 QR code links to a stable URL | Partly: a script (`npm run qr`, unit tested) is ready; the KBC code is made and scanned once production opens without a Vercel login (hosted checkpoint H10). QR management in the app is deferred |
 | AC-005 to AC-009 Anonymous submission, correct session, closed-session rejection, confirmed persistence, idempotent retry | Not met (constraints for AC-006 and AC-009 exist; no submission path) |
 | AC-010 Unauthorised users cannot read questions | Met for the Data API (tested); privileged database access is unaudited |
 | AC-011 Moderators reach their session queue | Met (`auth.spec.ts`) |
@@ -160,3 +162,20 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | AC-016 Loading, empty, error, unavailable and offline states | Not met for real workflows |
 | AC-017 Backend rate limiting | Not met |
 | AC-018 Security, accessibility and operational readiness checks | Not met (checks not yet agreed) |
+
+## KBC pilot deviations (PRD section 21)
+
+For KBC 2026 the product owner approved, on 14 December 2026, leaving these PRD requirements out of the pilot. They stay in the PRD, and their acceptance criteria stay open until they are built after KBC.
+
+| Deferred | PRD requirements | How KBC runs without it |
+| --- | --- | --- |
+| Admin screens for events, lectures, publishing, team management and moderator assignment | FR-EVT-001 to FR-EVT-009 as screens, FR-ORG-003, FR-ORG-006, section 12.4 | Reviewed SQL run by the product owner ([kbc/setup.md](kbc/setup.md)) |
+| Staff invitations and custom email | FR-ORG-004, FR-ORG-005 (follow-up F7) | The product owner creates moderator accounts in the Supabase dashboard and fixes sign-in problems on site ([kbc/runbook.md](kbc/runbook.md)) |
+| Platform administrator role with audited access to questions | Section 5.4 (follow-up F12) | Direct database access stays with the product owner |
+| QR code management in the app | Section 12.4 | `npm run qr` makes the print files once |
+| Admin preview and design-system pages rebuilt to the FINAL frames | Sections 12.1 and 12.6 (follow-up F6) | Admins use the moderator screen, which is built to FINAL |
+| Monitoring beyond the Vercel and Supabase dashboards; automated deletion after the retention period | Sections 13.4 and 15 (follow-ups F10, F12) | The dashboards; deletion with reviewed SQL on or after 25 January 2027 ([kbc/setup.md](kbc/setup.md#7-retention)) |
+| CAPTCHA or other bot protection beyond the rate limit | FR-QST-014 and section 18 ask for abuse protection without naming a kind; follow-up F7 reviews CAPTCHA | 3 questions per 5 minutes per device; moderators dismiss spam |
+| Hosting closer to Lagos | Follow-up F8 | Both Supabase projects stay in us-east-1 |
+
+Acceptance criteria left open by these deviations: AC-001 (admins create and publish events in the app), the admin workflows in AC-015, and the admin and operational parts of AC-018.
