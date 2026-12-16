@@ -215,7 +215,14 @@ test("a close from an out-of-date screen is refused, and a lecture changed elsew
   page,
 }) => {
   await signIn(page);
+  // The screen reads the lecture as soon as it shows. If that read finished
+  // after the change below, the screen would already hold the new revision
+  // and the close would go through, so wait for it first.
+  const firstRead = page.waitForResponse((response) =>
+    response.url().includes("/rest/v1/lecture_sessions"),
+  );
   await page.goto(lectureOne);
+  await firstRead;
   await expect(closeButton(page)).toBeVisible();
 
   // Someone else changes the lecture (its revision moves on), so this
