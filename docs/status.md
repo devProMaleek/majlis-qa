@@ -79,7 +79,7 @@ It uses no repository secrets and never reaches a hosted Supabase project. A fai
 - **Figma file:** https://www.figma.com/design/Hy3mVWRxNcOPgTglY5yMyY
 - **Approved visuals:** the `FINAL` frames `12:65`, `12:103`, `12:136`, `12:194`, `12:235` and `12:298`.
 - **UX specifications:** the `ARCHIVE` frames are historical journey specifications, not the approved appearance.
-- **Current screens:** the attendee page follows the FINAL frames `12:65` and `12:103`. The other screens were built from ARCHIVE frames and have not yet been rebuilt to FINAL (F6).
+- **Current screens:** the attendee page follows the FINAL frames `12:65` and `12:103`, and the moderator screen follows `12:136` and `12:194`. The previews under `/preview` were built from ARCHIVE frames and have not been rebuilt to FINAL; rebuilding the admin and design-system previews is F6.
 
 Details are in [design-audit.md](design-audit.md).
 
@@ -94,7 +94,7 @@ The items below are the main gaps against the PRD and the M0-001 audit. The [PRD
 | F3 | Replace the sample attendee route and the `/` redirect with real event lookup before any QR code is produced | Audit risk M5. **Resolved** on 14 December 2026: the event page reads the database, `/` is a landing page and the sample moved to `/preview/attendee` |
 | F4 | Remove the unused integration secrets from the production (and preview) runtime | Exact changes in [deployment.md](deployment.md#environment-variables). Needs separate approval; not done |
 | F5 | Resolve the development-only `minimatch` advisories (GHSA-cf2h-pxjq-68xw high, GHSA-c859-jr93-m5j4 moderate, GHSA-3924-r96c-gp9w low). Partly caused by this repository's own `overrides` entry pinning `@ts-morph/common`'s `minimatch` to 11.0.1 | Production dependencies have no findings |
-| F6 | Rebuild the moderator and admin screens to the FINAL frames (the attendee page is done) | Audit risk H1. Includes the desktop sidebar (PRD 12.5) and the PRD's error colour (PRD 12.1) |
+| F6 | Rebuild the admin and design-system screens to the FINAL frames (the attendee page and the moderator screen are done) | Audit risk H1. Also covers the desktop sidebar (PRD 12.5) and the PRD's error colour (PRD 12.1), which no screen has yet. The admin and design-system rebuild is deferred until after KBC ([KBC pilot deviations](prd-gap-analysis.md#kbc-pilot-deviations-prd-section-21)) |
 | F7 | Custom SMTP for invitations and password recovery; review CAPTCHA and admin MFA | Audit risk H4, finding D7 |
 | F8 | Decide the hosting region and the Supabase and Vercel plans for the live event | Audit risks M1, H5. The pilot is in Lagos, and both Supabase projects are in us-east-1. Production runs on Supabase Free and Vercel Hobby. Supabase pauses Free projects after about a week without activity: on 14 December 2026 both projects were paused, and only staging has been restored. A project paused during the event stops the app until someone restores it |
 | F9 | Build the missing PRD milestones M2 to M5: staff management with invitations, event publishing and archiving, anonymous submission with rate limits and safe retries, moderation transitions with an audit trail, Realtime, QR codes | Audit section 10; PRD sections 8 and 16 |
