@@ -60,11 +60,14 @@ function useScreenWakeLock() {
  */
 export function ReadingView({
   questions,
+  pendingIds,
   onAnswer,
   onClose,
   disabled = false,
 }: {
   questions: ModerationQuestion[];
+  /** Questions with an action waiting for its reply, here or in the list. */
+  pendingIds: ReadonlySet<string>;
   onAnswer: (question: ModerationQuestion) => Promise<AnswerResult>;
   onClose: () => void;
   disabled?: boolean;
@@ -79,7 +82,6 @@ export function ReadingView({
     id: questions[0]?.id ?? null,
     index: 0,
   }));
-  const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   useScreenWakeLock();
 
@@ -87,6 +89,7 @@ export function ReadingView({
   const index =
     found >= 0 ? found : Math.max(0, Math.min(shown.index, questions.length - 1));
   const current: ModerationQuestion | undefined = questions[index];
+  const pending = current !== undefined && pendingIds.has(current.id);
 
   // Remember where the question on screen is now, so that if it leaves the
   // list the one that takes its place is shown, not one further on. Set
@@ -113,13 +116,8 @@ export function ReadingView({
   async function answer() {
     if (!current || pending || disabled) return;
     setNotice(null);
-    setPending(true);
-    try {
-      const result = await onAnswer(current);
-      if (!result.ok) setNotice(result.message);
-    } finally {
-      setPending(false);
-    }
+    const result = await onAnswer(current);
+    if (!result.ok) setNotice(result.message);
   }
 
   return (

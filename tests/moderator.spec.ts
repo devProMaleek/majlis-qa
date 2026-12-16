@@ -740,6 +740,22 @@ async function withOwnLecture(
   }
 }
 
+const noSelected =
+  "No selected questions. Select questions from the list to read them here.";
+
+// Holds each "Mark answered" request until the test lets it go.
+async function holdAnswers(page: Page, finish: (route: Route) => Promise<void>) {
+  const held: Array<() => void> = [];
+  await page.route("**/rest/v1/rpc/transition_question", async (route) => {
+    await new Promise<void>((resolve) => held.push(resolve));
+    await finish(route);
+  });
+  return {
+    waiting: () => held.length,
+    release: () => held.shift()?.(),
+  };
+}
+
 test("reading mode starts each question at the top", async ({
   page,
 }, testInfo) => {
@@ -758,6 +774,43 @@ test("reading mode starts each question at the top", async ({
     await reader.getByRole("button", { name: "Next", exact: true }).click();
     await expect(reader.getByText("2 of 2", { exact: true })).toBeVisible();
     expect(await scroller.evaluate((element) => element.scrollTop)).toBe(0);
+  });
+});
+
+test("a question marked answered in reading mode stays locked in the list until its reply arrives", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  const body = `Can we pray in a moving vehicle? ${token()}`;
+  await withOwnLecture([body], async (path) => {
+    await openModeratorScreen(page, path);
+    const answers = await holdAnswers(page, (route) => route.continue());
+    await showFilter(page, "Selected");
+    const listButton = questionCard(page, body).getByRole("button", {
+      name: "Mark answered",
+      exact: true,
+    });
+    await expect(listButton).toBeEnabled();
+
+    let reader = await openReadingMode(page);
+    await reader
+      .getByRole("button", { name: "Mark answered", exact: true })
+      .click();
+    await expect.poll(answers.waiting).toBe(1);
+    await reader
+      .getByRole("button", { name: "Close reading view", exact: true })
+      .click();
+    await expect(reader).toHaveCount(0);
+    // Still waiting for the reply: neither the list nor reading mode can act
+    // on it again.
+    await expect(listButton).toBeDisabled();
+    reader = await openReadingMode(page);
+    await expect(
+      reader.getByRole("button", { name: "Mark answered", exact: true }),
+    ).toHaveAttribute("aria-disabled", "true");
+
+    answers.release();
+    await expect(reader.getByText(noSelected, { exact: true })).toBeVisible();
   });
 });
 

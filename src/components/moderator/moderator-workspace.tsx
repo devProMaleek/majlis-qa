@@ -159,11 +159,16 @@ export function ModeratorWorkspace({
   const offline = connection === "offline";
   const canAct = !offline && loaded;
 
-  async function act(question: ModerationQuestion, action: QuestionAction) {
-    setNotice(null);
+  // Every action, from the list or reading mode, marks its question pending
+  // until the reply arrives, so neither can act on it again meanwhile.
+  // Returns null when saved, or the message to show when not.
+  async function run(
+    question: ModerationQuestion,
+    action: QuestionAction,
+  ): Promise<string | null> {
     setPendingIds((ids) => new Set(ids).add(question.id));
     try {
-      setNotice(await transition(question, action));
+      return await transition(question, action);
     } finally {
       setPendingIds((ids) => {
         const next = new Set(ids);
@@ -171,6 +176,11 @@ export function ModeratorWorkspace({
         return next;
       });
     }
+  }
+
+  async function act(question: ModerationQuestion, action: QuestionAction) {
+    setNotice(null);
+    setNotice(await run(question, action));
   }
 
   let emptyMessage: string | null = null;
@@ -268,9 +278,10 @@ export function ModeratorWorkspace({
         {reading && (
           <ReadingView
             questions={visibleQuestions(questions, "selected", "")}
+            pendingIds={pendingIds}
             disabled={!canAct}
             onAnswer={async (question) => {
-              const message = await transition(question, "answer");
+              const message = await run(question, "answer");
               return message === null ? { ok: true } : { ok: false, message };
             }}
             onClose={() => setReading(false)}
