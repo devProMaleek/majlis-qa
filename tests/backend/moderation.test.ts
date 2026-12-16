@@ -183,7 +183,13 @@ describe("question moderation", () => {
       "42501",
     );
     await db.query("reset role");
-    assert.equal(await activityCount(), 1);
+    // Only the fixture's organisations: the local database may also hold
+    // activity from the review accounts.
+    const { rows } = await db.query(
+      "select count(*)::int as n from public.question_activity where organisation_id = any($1::uuid[])",
+      [[ids.orgA, ids.orgB]],
+    );
+    assert.equal(rows[0].n, 1);
   });
 
   it("organisation admins can transition any question in their organisation", async () => {
