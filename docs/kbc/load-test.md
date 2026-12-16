@@ -25,6 +25,7 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
 
 - H7 is a hosted checkpoint: run it only with the product owner's approval. The design asks for staging on the same Supabase plan as production, so the result applies to the event. Both are on the Free plan ([status.md](../status.md), F8) and share one allowance of 5 GB of data out a month with the event itself, so run the full test only as often as needed. Note the egress figure on the organisation's Supabase Usage page before the run and again once it has updated afterwards: the difference is what a full hall uses in 10 minutes, which shows whether three days of lectures fit in the allowance.
 - `.env.staging.local` exists (`npm run staging:env`, see [staging-tests.md](../staging-tests.md)), and `npm run backend:seed:staging` has provided the review moderator and the practice event `dcl/moderator-practice`. Its Practice Lecture 1 (`a4000000-0000-4000-8000-000000000004`) must be open, with the review moderator assigned.
+- k6 runs from a connection that can hold over 1,100 connections at once: each simulated phone keeps its own, as a real phone does. On 16 December 2026 a home connection couldn't, so that attempt measured the connection, not staging (see Results).
 - Docker is running. The scripts use the pinned image `grafana/k6:1.8.3` and first check that Docker's clock agrees with this computer's, because the times to the moderator screen compare the two.
 - A preview's bypass token is a separate approval. Without it, leave out `--page-url`, so attendees only poll the Data API, and time the page on production at the rehearsal instead (see step 4).
 - If the per-address limit is to be on for KBC ([setup.md](setup.md#6-per-address-limit)), turn it on in staging first: every k6 request comes from this computer's one address, so a passing run shows a full burst stays under it.
@@ -91,6 +92,11 @@ On 16 December 2026 this passed: k6 had no failed requests and 6 of 6 questions 
 ## Results
 
 Filled in at H7, including the Supabase egress the run used.
+
+**16 December 2026, first attempt: stopped, not a result.** Run on staging from a home connection, with k6 in Docker on this computer and no page loads. After 3 minutes 50 seconds, about 1,180 of roughly 9,000 requests had failed, almost all connections that timed out before reaching Supabase ("dial: i/o timeout"); the rest were dropped connections. Supabase sent no error replies. Meanwhile this computer's own connections to staging slowed from about 0.3 seconds to over 5, so the run was measuring the home connection and was stopped. The burst stored 184 questions, none of them twice, and they were deleted. Two measurements from it still hold:
+
+- One attendee check on staging returns 219 bytes of data and about 930 bytes of headers, about 1.15 KB in all.
+- From the same connection, a moderator's sign-in took 1 to 7 seconds and joining the lecture's private channel 1 to 9 seconds, close to the 10-second join limit. The moderator screen retries a failed join; `load:latency` stops instead, so it may need starting more than once.
 
 | Date | Supabase and Vercel plans | Per-address limit | Confirmed / stored | In a moderator's list p50 / p95 / max | Live signal p95 | Page requests p95 | Failed requests | Page usable (median) | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
