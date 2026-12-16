@@ -1,18 +1,21 @@
 # PRD gap analysis
 
-Compares the implementation with [PRD v1.0](PRD.md) as of 14 December 2026: `main` plus PR #6, with both migrations (`supabase/migrations/`) and the screens under `src/`. It records discrepancies only; nothing here has been implemented. Requirement IDs (BR, FR, AC) are the PRD's own.
+Compares the implementation with [PRD v1.0](PRD.md) as of 16 December 2026: `main` after PR F (#14), with the seven migrations in `supabase/migrations/`, the screens under `src/` and the tests under `tests/`. It records discrepancies only; nothing here has been implemented. Requirement IDs (BR, FR, AC) are the PRD's own.
 
 Updated 14 December 2026 for the attendee page (PR C): the public question submission (FR-QST) rows, the three resolved conflicts in the summary, and the accessibility row.
 
-Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 and BR-020, the moderation (FR-MOD) rows, the moderator role, Question Activity, the moderator screen, Realtime, M5 and AC-011 to AC-014. The other rows still describe `main` plus PR #6.
+Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 and BR-020, the moderation (FR-MOD) rows, the moderator role, Question Activity, the moderator screen, Realtime, M5 and AC-011 to AC-014.
 
 Updated 15 December 2026 for session controls and reading mode (PR E): the summary, BR-007, FR-SES-005 to FR-SES-010, FR-QST-002 to FR-QST-004, FR-MOD-011, the moderator role, the moderator screen, M3, M5 and AC-003.
 
-Updated 16 December 2026 for KBC readiness (PR F): the summary, BR-004, privacy, load, M6, AC-004, and the new [KBC pilot deviations](#kbc-pilot-deviations-prd-section-21) section. Some rows from before PR C still describe the sample attendee page and the missing submission and moderation paths (among them BR-005, BR-009, BR-015, M4, AC-005 to AC-009, AC-016, AC-017 and the attendee role and screen notes); they are out of date until a full refresh.
+Updated 16 December 2026 for KBC readiness (PR F): the summary, BR-004, privacy, load, M6, AC-004, and the new [KBC pilot deviations](#kbc-pilot-deviations-prd-section-21) section.
+
+Updated 16 December 2026 in a full refresh against the code, migrations and tests after PR F: the opening paragraph, the summary, BR-005, BR-009 to BR-011, BR-015 to BR-018, FR-QST-014, the attendee role, the design source and attendee screen notes, M3, M4, AC-005 to AC-009, AC-016, AC-017 and the CAPTCHA row of the KBC pilot deviations. Every other row was checked and still holds.
 
 ## Summary
 
-- **Matches the PRD:** the data model's core entities, tenant isolation, one open session per event, the session and question status values, manual session state changes protected against conflicting requests, staff-only question reads, disabled public sign-up, the visual tokens and Inter typography.
+- **Matches the PRD:** the data model's core entities, tenant isolation, one open session per event, the session and question status values, manual session state changes protected against conflicting requests, staff-only question reads, anonymous question submission (confirmed only once stored and safe to retry; its rate limit is partial, see FR-QST-014), moderation with an audit trail and live updates, disabled public sign-up, the visual tokens and Inter typography.
+- **Not live yet:** the attendee page, moderator screen and session controls work against the local stack (backend and browser tests), and staging has their migrations. Production has only the first two of the seven migrations and sits behind Vercel Authentication, so attendees cannot use it yet (see FR-QST-001).
 - **Prepared in the database but not usable yet:** event and session creation by organisation admins through the Data API; no screen calls it.
 - **Missing:** the admin screens (publishing and archiving, invitations, staff management; staff open and close sessions from the moderator screen), QR code management in the app (a script makes the printed code), the platform administrator role, automated retention (the KBC policy is documented), monitoring, and a load test run on hosted infrastructure (the scripts exist).
 - **Conflicts to resolve:**
@@ -29,15 +32,15 @@ Updated 16 December 2026 for KBC readiness (PR F): the summary, BR-004, privacy,
 | --- | --- | --- |
 | BR-001 to BR-003 (organisations own events; events own sessions) | Met | Foreign keys, including composite keys that block cross-tenant links (`database.test.ts`). |
 | BR-004 Stable public QR-code URL | Partly | `/e/{organisationSlug}/{eventSlug}` uses slugs that cannot change, even with privileged SQL, and reads the published event from the database. `npm run qr` makes print-ready SVG and PNG files for that address, only after checking it answers 200 rather than redirecting to the Vercel login. The address isn't public yet: production still redirects to the Vercel login, so the KBC code is made at hosted checkpoint H10, as for AC-004. There is no QR management in the app. |
-| BR-005 Public page resolves the active session | Not met | RLS lets anonymous clients read only the open session of a published event, but the page does not query it; it shows sample data. |
+| BR-005 Public page resolves the active session | Met | The event page asks the database (`attendee_event_state`) for the published event and its open lecture, and shows that lecture's title and lecturer. It checks again every 15 seconds and when the attendee returns to the page, so it follows a lecture opened from the moderator screen without a reload (`attendee.spec.ts`, `session-control.spec.ts`, `submission.test.ts`). |
 | BR-006 One session accepting questions | Met | Partial unique index plus `set_session_status`, tested under concurrent activation (`concurrency.test.ts`). |
 | BR-007 Manual opening and closing | Met | Only `set_session_status` changes status; there is no automatic scheduling. The moderator screen's "Open questions" and "Close questions" buttons call it. |
 | BR-008 Publishing does not open sessions | Met by design | `published_at` and session status are independent. There is no publish action yet (see FR-EVT-006). |
-| BR-009 No attendee registration | Met by design | Nothing asks attendees to sign in, and anonymous Auth sign-in is disabled. No submission path exists yet. |
-| BR-010, BR-011 Correct session; no silent move | Partly | Questions reference session, event and organisation together, and `session_id` cannot be updated. The submission flow that ties a draft to its session does not exist. |
+| BR-009 No attendee registration | Met | The attendee page needs no sign-in and asks for no personal details, and anonymous Auth sign-in is disabled. A question is sent with a submission ID and a random device ID made on the phone (`draft-store.test.ts`); the database keeps the device ID only as a salted hash for the rate limit, never with the question (`submission.test.ts`). |
+| BR-010, BR-011 Correct session; no silent move | Met | Questions reference session, event and organisation together, and `session_id` cannot be updated. `submit_question` stores a question only in the lecture it names, and refuses it if that lecture is not open rather than moving it (`submission.test.ts`). On the attendee page a draft stays with the lecture it was started in; when another lecture opens, it goes there only after the attendee taps "Send to '<lecture>'" (`session-control.spec.ts`, `attendee.spec.ts`). |
 | BR-012 to BR-014 Questions private and tenant-isolated | Met for the Data API | Anonymous and outsider reads are denied; admins see their organisation's questions; moderators see only assigned sessions (`database.test.ts`, `api.test.ts`). |
-| BR-015, BR-016 Durable persistence; no duplicates on retry | Partly | `unique (session_id, submission_id)` exists. No submission endpoint exists to confirm persistence or replay safely. |
-| BR-017, BR-018 Closing and reopening keep questions | Met by design | Status changes never touch questions, and a closed session can be reopened. Not covered by a test that includes questions. |
+| BR-015, BR-016 Durable persistence; no duplicates on retry | Met | The attendee page confirms a question only after `submit_question` replies that it is stored. A retry with the same submission ID stores nothing new, even after the lecture has closed, and `unique (session_id, submission_id)` backs this in the table (`submission.test.ts`, `attendee.spec.ts`). |
+| BR-017, BR-018 Closing and reopening keep questions | Met by design | Status changes never touch questions, and a closed session can be reopened. Closing refuses new questions, including one sent while the lecture is closing, and a question stored before the close is kept (`submission.test.ts`, `concurrency.test.ts`). No test reopens a lecture and checks its earlier questions. |
 | BR-019 Moderator status changes persisted and validated | Met | `transition_question` allows only the section 9 changes, checks the expected revision and records each change; direct writes to `questions` are denied (`moderation.test.ts`, `database.test.ts`). |
 | BR-020 Realtime is not the authoritative store | Met | Realtime signals carry only a question ID and revision. The moderator screen reads questions from the database after each signal, when it joins, every 30 seconds, when the tab becomes visible and when the network returns. |
 
@@ -83,7 +86,7 @@ Updated 16 December 2026 for KBC readiness (PR F): the summary, BR-004, privacy,
 | FR-QST-004, FR-QST-008 to FR-QST-012 Submission, confirmation, draft retention, idempotency, server-side session checks | Partly | Browser tests show: confirmation only after the row is stored; the draft kept after a failed or unconfirmed send, across a reload and while offline, and cleared after a confirmed send; a retry after an unconfirmed send stores exactly one question, including when the lecture closed before the retry; an edited draft is sent as a new question; a draft the server reports as closed, rate limited or invalid is kept and gets a new submission ID next time; once the server reports a lecture closed, its draft cannot be sent again until a later lecture check shows that lecture open, even after a reload; an edit that only changes surrounding whitespace keeps the same ID (unit test); a saved draft stays visible and can be sent while the lecture check fails. The database rejects closed, scheduled, unpublished and unknown sessions (backend tests). A draft stays with the lecture it was started in: when another lecture opens, it is sent there only after the attendee taps "Send to '<lecture>'", and it can be discarded with a confirmation (`session-control.spec.ts`, `attendee.spec.ts`). |
 | FR-QST-005 to FR-QST-007 Non-whitespace content, 10 to 1,000 characters | Met | The database requires 10 to 1,000 characters once surrounding whitespace is removed, counted as Unicode code points (backend tests). The page trims and counts the same way, checked against the database for each whitespace character (backend test), refuses a too-short question without sending it, and its box uses `dir="auto"` (browser tests). |
 | FR-QST-013 Attendees cannot read questions | Met | Anonymous reads of `questions` are denied (tested). |
-| FR-QST-014 Server-side abuse limits | Met per device | The database accepts 3 questions per 5 minutes per device, shared by every request (backend tests); the page shows how long to wait and keeps the draft (browser test). The per-address limit applies only when a trusted address header is configured, and none is. |
+| FR-QST-014 Server-side abuse limits | Partly | The database accepts 3 questions per 5 minutes per device, shared by every request (backend tests); the page shows how long to wait and keeps the draft (browser test). The device ID comes from the caller: the page keeps one in the browser's storage, so clearing that storage, or calling `submit_question` directly with a new ID each time, starts a fresh count. The per-address limit, which the caller cannot choose, applies only when a trusted address header is configured, and none is. |
 
 ### Moderation (FR-MOD) and status transitions (section 9)
 
@@ -102,7 +105,7 @@ Updated 16 December 2026 for KBC readiness (PR F): the summary, BR-004, privacy,
 - **Platform administrator:** no role exists. Organisations and admins are provisioned with privileged SQL, and anyone holding database credentials can read questions without restriction or audit. The PRD requires that access to be exceptional, authorised, restricted and audited (section 5.4).
 - **Organisation admin:** can read their organisation's records, create and edit events and sessions, and open or close sessions. Cannot publish, archive, invite or assign without privileged SQL.
 - **Assigned moderator:** can read and moderate the questions of assigned sessions on the moderator screen. Can open and close them on the moderator screen.
-- **Attendee:** can read published event metadata and the open session; cannot read questions; cannot submit yet.
+- **Attendee:** can read published event metadata and the open session, and send anonymous questions to the open session through `submit_question`, limited per device; cannot read questions.
 
 ## Data model (section 14)
 
@@ -112,8 +115,8 @@ Present: Organisation, Organisation Membership, Event, Lecture Session, Moderato
 
 - **Visual foundations:** primary, text, background, surface, border, success and warning colours match the PRD exactly, and Inter is the typeface. The error colour is `#b91c1c`, darker than the PRD's `#DC2626`.
 - **Responsive layout:** the Tailwind breakpoints match the PRD's bands (640 and 1024 px), and browser tests run at 320, 390, 768 and 1440 px. There is no desktop sidebar at 1024 px and above; every screen uses the same top navigation.
-- **Design source:** the screens follow ARCHIVE frames. The FINAL frames are the approved direction, and the rebuild is open (follow-up F6).
-- **Attendee screen:** has the question input, character counter, submit action (disabled) and privacy note. Event branding and session indicator use sample data. No real submission feedback.
+- **Design source:** the attendee page and the moderator screen are built to FINAL frames, the approved direction. The previews (admin, design system, and the sample attendee and moderator screens) still follow ARCHIVE frames; rebuilding the admin and design-system screens is follow-up F6, deferred until after KBC (see [KBC pilot deviations](#kbc-pilot-deviations-prd-section-21)).
+- **Attendee screen:** real, at `/e/{organisationSlug}/{eventSlug}`, built to the FINAL frames: the event name and description, the open lecture's title and lecturer, the question box with a character counter, the send button, the privacy note, and status messages for sending, sent, too short, unconfirmed, offline, rate limited and closed. Short codes such as `/practice` redirect to it. `/preview/attendee` keeps the earlier sample screen.
 - **Moderator screen:** real, at `/staff/sessions/{id}`, built to the FINAL frames: totals, status filters with counts, search, the question list with actions on phones, and a detail panel with actions on laptops. It shows the connection state and the last update time, and pauses actions while offline. It also opens and closes the lecture and has a full-screen reading mode for selected questions. `/preview/moderator` keeps the earlier sample screen.
 - **Administrator screen:** a preview of the overview, setup checklist, sessions, team and QR entry points. All actions are disabled.
 
@@ -140,8 +143,8 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | M0 Product definition | PRD, business rules and design references are in the repository. No prioritised delivery backlog yet. |
 | M1 Engineering foundation | Mostly done: project structure, local, staging and production environments, CI, shared tokens and components, staff authentication, migrations. The design system still follows ARCHIVE frames. |
 | M2 Organisation management | Schema, memberships and permissions done. Provisioning by privileged SQL only; no organisation management UI. |
-| M3 Events and sessions | Schema, admin Data API access and the session state function done; staff open and close sessions on the moderator screen. No publishing, archiving, event or session setup UI, or real public URL. |
-| M4 Attendee questions | Not started beyond the preview and database constraints. |
+| M3 Events and sessions | Schema, admin Data API access and the session state function done; staff open and close sessions on the moderator screen. The stable public URL reads the published event from the database (see BR-004), but production is not open to attendees yet (FR-QST-001). No publishing, archiving, or event or session setup UI; for KBC these are done with reviewed SQL ([kbc/setup.md](kbc/setup.md)). |
+| M4 Attendee questions | Done locally: the public question page, the anonymous submission function, validation, a per-device rate limit that a caller can sidestep with a new device ID (FR-QST-014), confirmation only after storage and safe retries (see FR-QST and AC-005 to AC-009). QR codes come from a script, not the app (AC-004). Staging has the migrations, but the page has not been tried against it; production lacks them and is behind Vercel Authentication (FR-QST-001). |
 | M5 Moderation | Done locally: status changes with an audit trail, Realtime signals, the live moderator screen, session controls and reading mode. Not yet on staging or production. |
 | M6 Event readiness | In progress. CI and automated accessibility checks run on every pull request. For KBC, the QR script, setup SQL, runbook and load-test scripts are written (PR F); the hosted checkpoints (public production page, plans, load test, rehearsal, setup) are outstanding. |
 | M7 KBC pilot | Not started. |
@@ -154,13 +157,13 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | AC-002 Multiple sessions per event | Met in the database; no UI |
 | AC-003 No multiple open sessions | Met in the database (tested) and on the moderator screen, which names the lecture still open |
 | AC-004 QR code links to a stable URL | Partly: a script (`npm run qr`, unit tested) is ready; the KBC code is made and scanned once production opens without a Vercel login (hosted checkpoint H10). QR management in the app is deferred |
-| AC-005 to AC-009 Anonymous submission, correct session, closed-session rejection, confirmed persistence, idempotent retry | Not met (constraints for AC-006 and AC-009 exist; no submission path) |
+| AC-005 to AC-009 Anonymous submission, correct session, closed-session rejection, confirmed persistence, idempotent retry | Met locally: attendees send questions without signing in; each is stored in the open lecture it was sent to; a closed lecture refuses them, including one sent while it closes; confirmation follows storage; and a retry with the same submission ID stores one question (`submission.test.ts`, `concurrency.test.ts`, `attendee.spec.ts`). Not in production yet (see FR-QST-001) |
 | AC-010 Unauthorised users cannot read questions | Met for the Data API (tested); privileged database access is unaudited |
 | AC-011 Moderators reach their session queue | Met (`auth.spec.ts`) |
 | AC-012 to AC-014 Moderation actions, concurrency, reconnection | Met locally (`moderator.spec.ts`: a dropped socket rejoins and signals resume, and the screen catches up after going offline); not yet on staging or production. Rejoining after the access token expires is not tested. |
 | AC-015 Workflows on mobile widths | Partly (the attendee page, staff sign-in, lecture list and moderator screen are tested at 320, 390, 768 and 1440 px; the admin screens are still previews) |
-| AC-016 Loading, empty, error, unavailable and offline states | Not met for real workflows |
-| AC-017 Backend rate limiting | Not met |
+| AC-016 Loading, empty, error, unavailable and offline states | Partly: the attendee page and moderator screen have loading, empty or closed, error and offline states. Browser tests cover the attendee page's closed, not-found, offline, unsent, rate-limited and lecture-check-failed states (`attendee.spec.ts`) and the moderator screen's offline and failed-refresh states (`moderator.spec.ts`). The admin screens are still previews |
+| AC-017 Backend rate limiting | Partly: the database enforces 3 questions per 5 minutes per device ID, including from parallel requests (`submission.test.ts`, `concurrency.test.ts`). The ID comes from the caller, so a script that sends a new one with each question is not limited, and the per-address limit is off until a trusted address header is configured (see FR-QST-014) |
 | AC-018 Security, accessibility and operational readiness checks | Not met (checks not yet agreed) |
 
 ## KBC pilot deviations (PRD section 21)
@@ -175,7 +178,7 @@ For KBC 2026 the product owner approved, on 14 December 2026, leaving these PRD 
 | QR code management in the app | Section 12.4 | `npm run qr` makes the print files once |
 | Admin preview and design-system pages rebuilt to the FINAL frames | Sections 12.1 and 12.6 (follow-up F6) | Admins use the moderator screen, which is built to FINAL |
 | Monitoring beyond the Vercel and Supabase dashboards; automated deletion after the retention period | Sections 13.4 and 15 (follow-ups F10, F12) | The dashboards; deletion with reviewed SQL on or after 25 January 2027 ([kbc/setup.md](kbc/setup.md#7-retention)) |
-| CAPTCHA or other bot protection beyond the rate limit | FR-QST-014 and section 18 ask for abuse protection without naming a kind; follow-up F7 reviews CAPTCHA | 3 questions per 5 minutes per device; moderators dismiss spam |
+| CAPTCHA or other bot protection beyond the rate limit | FR-QST-014 and section 18 ask for abuse protection without naming a kind; follow-up F7 reviews CAPTCHA | 3 questions per 5 minutes per device ID. It limits the page as attendees normally use it, but not a caller that sends a new ID with each question (FR-QST-014); moderators dismiss spam |
 | Hosting closer to Lagos | Follow-up F8 | Both Supabase projects stay in us-east-1 |
 
 Acceptance criteria left open by these deviations: AC-001 (admins create and publish events in the app), the admin workflows in AC-015, and the admin and operational parts of AC-018.

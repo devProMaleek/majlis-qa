@@ -25,7 +25,7 @@ The file's own handoff note (frame `13:32`, "START HERE / Polished Design System
   - `5:90` team and invitations
   - `5:103` QR and publish
   - `5:113` mobile create and invite
-- **The screens currently in the app were built from ARCHIVE frames.** They are listed below, and they have not been rebuilt to the FINAL frames. That rebuild is follow-up F6 in [status.md](status.md); this record does not change any screen.
+- **The previews under `/preview` were built from the ARCHIVE frames listed below** and have not been rebuilt to the FINAL frames. The real attendee page and moderator screen are built to FINAL (see "Real attendee page" and "Real moderator screen" below). Rebuilding the admin and design-system previews is follow-up F6 in [status.md](status.md); this record does not change any screen.
 
 ## Original inspection (23 November 2026)
 
