@@ -9,6 +9,8 @@
 // A protected preview's bypass token is read from LOAD_BYPASS_TOKEN, never
 // from the command line. Production is refused: load tests never run there.
 import { spawn, spawnSync } from "node:child_process";
+import dgram from "node:dgram";
+import { lookup } from "node:dns/promises";
 import { createReadStream } from "node:fs";
 import { parseArgs } from "node:util";
 import { assertTestApiUrl, resolveTestTarget } from "../test-target.mjs";
@@ -25,6 +27,14 @@ const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 // compares that with this computer's, so the two must agree. Docker's virtual
 // machine (Colima, Docker Desktop) can drift after the computer sleeps.
 const CLOCK_TOLERANCE_MS = 250;
+// When k6 runs on another machine (a GitHub runner), its send times and
+// load:latency's receive times come from two clocks. Each machine checks its
+// own against the same time server: within half the tolerance of it, the two
+// are within the tolerance of each other.
+const TIME_SERVER = "time.google.com";
+const TIME_SERVER_TOLERANCE_MS = CLOCK_TOLERANCE_MS / 2;
+// Seconds between the NTP epoch (1900) and the Unix epoch (1970).
+const NTP_UNIX_EPOCH_S = 2_208_988_800;
 
 // The local stack listens on this computer, which a container reaches by name.
 const forDocker = (url) =>
@@ -73,6 +83,90 @@ export function judgeClockSample({ before, after, reading }, toleranceMs = CLOCK
   return { verdict: "unclear", offsetMs };
 }
 
+/**
+ * The transmit time of an (S)NTP server's reply, in Unix milliseconds, or
+ * undefined if `reply` isn't a usable one: too short, not from a server, a
+ * refusal (stratum 0) or from a server that isn't synced (stratum 16).
+ */
+export function parseNtpTime(reply) {
+  if (reply.length < 48) return undefined;
+  const mode = reply[0] & 0b111;
+  const stratum = reply[1];
+  if (mode !== 4 || stratum < 1 || stratum > 15) return undefined;
+  const seconds = reply.readUInt32BE(40);
+  if (seconds === 0) return undefined;
+  const fraction = reply.readUInt32BE(44) / 2 ** 32;
+  return (seconds - NTP_UNIX_EPOCH_S) * 1_000 + Math.round(fraction * 1_000);
+}
+
+/** Asks the time server at `address` once: its time, bracketed by this machine's. */
+function askTimeServer(address, timeoutMs = 3_000) {
+  return new Promise((resolve) => {
+    const socket = dgram.createSocket("udp4");
+    let finished = false;
+    const finish = (sample) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      socket.close();
+      resolve(sample);
+    };
+    const timer = setTimeout(() => finish(undefined), timeoutMs);
+    socket.on("error", () => finish(undefined));
+    const request = Buffer.alloc(48);
+    request[0] = (4 << 3) | 3; // version 4, client
+    const before = Date.now();
+    socket.on("message", (reply) => {
+      const after = Date.now();
+      const reading = parseNtpTime(reply);
+      finish(reading === undefined ? undefined : { before, after, reading });
+    });
+    socket.send(request, 123, address, (error) => {
+      if (error) finish(undefined);
+    });
+  });
+}
+
+/**
+ * Throws unless this machine's clock is within TIME_SERVER_TOLERANCE_MS of
+ * the time server's; returns its offset in milliseconds (positive if ahead).
+ */
+export async function checkTimeServerClock() {
+  let address;
+  try {
+    ({ address } = await lookup(TIME_SERVER, { family: 4 }));
+  } catch {
+    throw new Error(`Couldn't look up the time server ${TIME_SERVER}. Check the connection and try again.`);
+  }
+  let answered = false;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const sample = await askTimeServer(address);
+    if (!sample) continue;
+    answered = true;
+    // judgeClockSample gives the server's offset from this machine.
+    const { verdict, offsetMs } = judgeClockSample(sample, TIME_SERVER_TOLERANCE_MS);
+    const ahead = -offsetMs;
+    if (verdict === "agrees") return ahead;
+    if (verdict === "off")
+      throw new Error(
+        `This machine's clock is about ${Math.abs(ahead)} ms ${ahead > 0 ? "ahead of" : "behind"} ${TIME_SERVER}, more than the ${TIME_SERVER_TOLERANCE_MS} ms the times to the moderator screen allow. Set the clock automatically, then try again.`,
+      );
+  }
+  throw new Error(
+    answered
+      ? `Couldn't confirm that this machine's clock is within ${TIME_SERVER_TOLERANCE_MS} ms of ${TIME_SERVER}: it answered too slowly. Try again.`
+      : `${TIME_SERVER} didn't answer. Time servers use UDP port 123; check that the network allows it, then try again.`,
+  );
+}
+
+/** Prints this machine's offset from the time server, or throws (see above). */
+export async function reportTimeServerClock() {
+  const ahead = await checkTimeServerClock();
+  console.log(
+    `This machine's clock is ${Math.abs(ahead)} ms ${ahead >= 0 ? "ahead of" : "behind"} ${TIME_SERVER} (limit ${TIME_SERVER_TOLERANCE_MS} ms).`,
+  );
+}
+
 /** Throws unless Docker's clock is within CLOCK_TOLERANCE_MS of this computer's. */
 function checkDockerClock() {
   // Starting a container takes a second or more, too long to bracket a
@@ -110,7 +204,7 @@ function checkDockerClock() {
   }
 }
 
-function main() {
+async function main() {
   const { values } = parseArgs({
     options: {
       session: { type: "string" },
@@ -129,6 +223,7 @@ function main() {
     throw new Error("The test environment is missing. Run staging:env (or backend:env) first.");
   const url = assertTestApiUrl(target, process.env.TEST_SUPABASE_URL);
   const pageUrl = values["page-url"] ? assertLoadablePage(values["page-url"]) : "";
+  await reportTimeServerClock();
   checkDockerClock();
 
   // Values go through the environment, not the command line, so the key and
@@ -169,10 +264,8 @@ function main() {
 }
 
 if (process.argv[1]?.endsWith("run-attendee-load.mjs")) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
-  }
+  });
 }

@@ -61,7 +61,9 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # The wrapper uses only Node's built-in modules, so no npm install.
+      # The wrapper uses only Node's built-in modules, so no npm install. It
+      # first checks the runner's clock against time.google.com (UDP port
+      # 123), as load:latency does on the operator's computer.
       # Inputs reach the shell through the environment and are checked first.
       - name: Run the attendees
         env:
