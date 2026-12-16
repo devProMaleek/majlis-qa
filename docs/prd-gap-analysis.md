@@ -28,7 +28,7 @@ Updated 16 December 2026 for KBC readiness (PR F): the summary, BR-004, privacy,
 | Rule | State | Notes |
 | --- | --- | --- |
 | BR-001 to BR-003 (organisations own events; events own sessions) | Met | Foreign keys, including composite keys that block cross-tenant links (`database.test.ts`). |
-| BR-004 Stable public QR-code URL | Met for KBC | `/e/{organisationSlug}/{eventSlug}` uses slugs that cannot change, even with privileged SQL, and reads the published event from the database. `npm run qr` makes print-ready SVG and PNG files for that address, only after checking it answers 200 rather than redirecting to the Vercel login. There is no QR management in the app. |
+| BR-004 Stable public QR-code URL | Partly | `/e/{organisationSlug}/{eventSlug}` uses slugs that cannot change, even with privileged SQL, and reads the published event from the database. `npm run qr` makes print-ready SVG and PNG files for that address, only after checking it answers 200 rather than redirecting to the Vercel login. The address isn't public yet: production still redirects to the Vercel login, so the KBC code is made at hosted checkpoint H10, as for AC-004. There is no QR management in the app. |
 | BR-005 Public page resolves the active session | Not met | RLS lets anonymous clients read only the open session of a published event, but the page does not query it; it shows sample data. |
 | BR-006 One session accepting questions | Met | Partial unique index plus `set_session_status`, tested under concurrent activation (`concurrency.test.ts`). |
 | BR-007 Manual opening and closing | Met | Only `set_session_status` changes status; there is no automatic scheduling. The moderator screen's "Open questions" and "Close questions" buttons call it. |

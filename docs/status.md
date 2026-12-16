@@ -52,10 +52,11 @@ Last updated 16 December 2026. This page describes what exists today. Historical
 
 | Suite | Command | Where it runs |
 | --- | --- | --- |
-| Unit (74 tests) | `npm run test:unit` | Locally and in CI |
+| Unit (80 tests) | `npm run test:unit` | Locally and in CI |
 | Backend (71 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
 | Backend against hosted staging | `npm run test:backend:staging` | By hand only; needs staging credentials (see [staging-tests.md](staging-tests.md)) |
-| KBC load test (k6, time for questions to appear on the moderator screen, page timing on a slow connection) | `npm run load:attendee`, `npm run load:latency`, `npm run load:page` | By hand only, on staging, never production; needs staging credentials and Docker (see [kbc/load-test.md](kbc/load-test.md)) |
+| KBC load test (k6 attendees, and the time for questions to appear on the moderator screen) | `npm run load:attendee`, `npm run load:latency` | By hand only, on staging, never production; needs staging credentials and Docker (see [kbc/load-test.md](kbc/load-test.md)) |
+| KBC page timing (the attendee page on a slow connection) | `npm run load:page` | By hand only. It is five page loads from one browser, so it may point at production: at the rehearsal (hosted checkpoint H8) it times the rehearsal page there, which needs no bypass token (see [kbc/load-test.md](kbc/load-test.md)) |
 | Browser (299 runs: 69 tests at 4 Chromium viewport widths, plus the 22 attendee tests and the accessibility-check test on WebKit as an iPhone 13; a few tests run at one width only and skip the others). Axe checks WCAG 2.2 AA rules once fading controls have settled | `npm run test:e2e` | Locally and in CI |
 | Lint, typecheck, production build | `npm run lint`, `npm run typecheck`, `npm run build` | Locally and in CI |
 
