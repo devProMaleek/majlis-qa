@@ -20,16 +20,26 @@ function useScreenWakeLock() {
   useEffect(() => {
     if (!("wakeLock" in navigator)) return;
     let lock: WakeLockSentinel | null = null;
+    // Set while a request waits, so the page coming back into view doesn't
+    // ask again and leave the first lock held when both are granted.
+    let requesting = false;
     let stopped = false;
     const acquire = async () => {
-      if (document.visibilityState !== "visible" || (lock && !lock.released))
+      if (
+        requesting ||
+        document.visibilityState !== "visible" ||
+        (lock && !lock.released)
+      )
         return;
+      requesting = true;
       try {
         const next = await navigator.wakeLock.request("screen");
         if (stopped) void next.release().catch(() => {});
         else lock = next;
       } catch {
         // Refused (low battery, no permission): the screen may dim.
+      } finally {
+        requesting = false;
       }
     };
     void acquire();

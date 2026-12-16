@@ -692,3 +692,122 @@ test("a 1,000-character unbroken question wraps in reading mode at 320 px", asyn
     ),
   ).toBe(true);
 });
+
+async function withDatabase<T>(work: (db: Client) => Promise<T>): Promise<T> {
+  const db = new Client(testBackendConfig().database);
+  await db.connect();
+  try {
+    return await work(db);
+  } finally {
+    await db.end();
+  }
+}
+
+// A lecture of its own, open and assigned to the review moderator, holding
+// these questions as selected, so no other test's questions show in reading
+// mode. It goes with its event afterwards.
+async function withOwnLecture(
+  selected: string[],
+  work: (path: string) => Promise<void>,
+) {
+  const eventId = crypto.randomUUID();
+  const sessionId = crypto.randomUUID();
+  await withDatabase(async (db) => {
+    await db.query(
+      "insert into public.events (id,organisation_id,name,slug) values ($1,$2,'Reading Practice',$3)",
+      [eventId, demo.orgA, `reading-${eventId.slice(0, 8)}`],
+    );
+    await db.query(
+      "insert into public.lecture_sessions (id,organisation_id,event_id,title,status) values ($1,$2,$3,'Reading Practice Lecture','open')",
+      [sessionId, demo.orgA, eventId],
+    );
+    await db.query(
+      "insert into public.moderator_assignments (organisation_id,session_id,user_id) select $1,$2,id from auth.users where email = $3",
+      [demo.orgA, sessionId, reviewAccounts.moderator],
+    );
+    for (const [index, body] of selected.entries())
+      await db.query(
+        "insert into public.questions (organisation_id,event_id,session_id,submission_id,body,status,created_at) values ($1,$2,$3,gen_random_uuid(),$4,'selected',now() + $5 * interval '1 second')",
+        [demo.orgA, eventId, sessionId, body, index],
+      );
+  });
+  try {
+    await work(`/staff/sessions/${sessionId}`);
+  } finally {
+    await withDatabase((db) =>
+      db.query("delete from public.events where id = $1", [eventId]),
+    );
+  }
+}
+
+type WakeLockLog = {
+  requested: number;
+  released: number;
+  grants: Array<() => void>;
+};
+
+test("reading mode holds one screen wake lock at a time and gives it back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  // Each request waits until the test grants it.
+  await page.addInitScript(() => {
+    const log: WakeLockLog = { requested: 0, released: 0, grants: [] };
+    Object.assign(window, { __wakeLock: log });
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: {
+        request: () =>
+          new Promise((resolve) => {
+            log.requested += 1;
+            log.grants.push(() => {
+              const sentinel = {
+                released: false,
+                release: async () => {
+                  sentinel.released = true;
+                  log.released += 1;
+                },
+                addEventListener() {},
+                removeEventListener() {},
+              };
+              resolve(sentinel);
+            });
+          }),
+      },
+    });
+  });
+  const wakeLock = () =>
+    page.evaluate(() => {
+      const log = (window as unknown as { __wakeLock: WakeLockLog })
+        .__wakeLock;
+      return {
+        requested: log.requested,
+        released: log.released,
+        waiting: log.grants.length,
+      };
+    });
+
+  await withOwnLecture([], async (path) => {
+    await openModeratorScreen(page, path);
+    const reader = await openReadingMode(page);
+    await expect
+      .poll(wakeLock)
+      .toEqual({ requested: 1, released: 0, waiting: 1 });
+    // The tab comes back into view before the first request is granted.
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await page.evaluate(() => {
+      const log = (window as unknown as { __wakeLock: WakeLockLog })
+        .__wakeLock;
+      for (const grant of log.grants.splice(0)) grant();
+    });
+    await reader
+      .getByRole("button", { name: "Close reading view", exact: true })
+      .click();
+    await expect(reader).toHaveCount(0);
+    await expect
+      .poll(wakeLock)
+      .toEqual({ requested: 1, released: 1, waiting: 0 });
+  });
+});
