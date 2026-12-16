@@ -30,6 +30,34 @@ test("only the public production address can go on a printed QR code", () => {
     assert.throws(() => assertPrintableUrl(bad), Error, bad);
 });
 
+test("other ways of writing this computer or a preview are refused too", () => {
+  for (const bad of [
+    "https://localhost./e/dcl/kbc-2026",
+    "https://app.localhost/e/dcl/kbc-2026",
+    "https://127.0.0.2/e/dcl/kbc-2026",
+    "https://127.1/e/dcl/kbc-2026",
+    "https://0.0.0.0/e/dcl/kbc-2026",
+    "https://[::ffff:127.0.0.1]/e/dcl/kbc-2026",
+    "https://majlis-qa-git-main-devpromaleeks-projects.vercel.app./e/dcl/kbc-2026",
+  ])
+    assert.throws(() => assertPrintableUrl(bad), Error, bad);
+});
+
+test("a trailing dot is dropped and public custom domains stay valid", () => {
+  assert.equal(
+    assertPrintableUrl("https://majlis-qa.vercel.app./e/dcl/kbc-2026").href,
+    eventUrl,
+  );
+  assert.equal(
+    assertPrintableUrl("https://qa.example.org/e/dcl/kbc-2026").href,
+    "https://qa.example.org/e/dcl/kbc-2026",
+  );
+  assert.equal(
+    assertPrintableUrl("https://127.example.org/e/dcl/kbc-2026").hostname,
+    "127.example.org",
+  );
+});
+
 test("QR codes are large, with room for print damage and a quiet border", () => {
   assert.deepEqual(QR_OPTIONS, {
     errorCorrectionLevel: "Q",

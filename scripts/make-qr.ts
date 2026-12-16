@@ -19,7 +19,20 @@ export const QR_OPTIONS = {
 } as const;
 
 const PRODUCTION_HOST = "majlis-qa.vercel.app";
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+// URL parsing already writes 127.1 or 2130706433 as 127.0.0.1, and IPv6 in
+// its short form, so these cover every way of writing this computer.
+function isLocalHost(host: string): boolean {
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^127\.\d+\.\d+\.\d+$/.test(host) ||
+    host === "0.0.0.0" ||
+    host === "[::1]" ||
+    host === "[::]" ||
+    host.startsWith("[::ffff:7f")
+  );
+}
 
 /** The URL, parsed, if it can go on printed material; otherwise throws. */
 export function assertPrintableUrl(url: string): URL {
@@ -31,8 +44,10 @@ export function assertPrintableUrl(url: string): URL {
   }
   if (parsed.protocol !== "https:")
     throw new Error(`Use an https address, not ${parsed.protocol}`);
-  const host = parsed.hostname.toLowerCase();
-  if (LOCAL_HOSTS.has(host))
+  // "majlis-qa.vercel.app." is the same host as without the final dot.
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  parsed.hostname = host;
+  if (isLocalHost(host))
     throw new Error(`${host} only works on this computer.`);
   // Preview deployments sit behind the Vercel login.
   if (host.endsWith(".vercel.app") && host !== PRODUCTION_HOST)
