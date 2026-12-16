@@ -1,0 +1,77 @@
+# Manual load test against hosted staging (KBC hosted checkpoint H7).
+#
+# Runs only the attendee half of docs/kbc/load-test.md: 1,100 simulated phones,
+# each with its own connection, need a network that can hold that many at once,
+# which a home connection couldn't on 16 December 2026. The moderator listeners
+# and the stored-count check stay on the operator's computer, as the guide
+# describes.
+#
+# Started by hand only, never by a pull request or a push. Its two values come
+# from the staging-load environment: the staging Data API address and its
+# publishable key, which every preview build already sends to browsers. The
+# database password and the secret key are never stored in GitHub, and
+# scripts/test-target.mjs refuses any address but staging's.
+#
+# Third-party actions are pinned to full commit SHAs, as in ci.yml.
+
+name: Load test (staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      session:
+        description: Lecture ID (it must be open)
+        default: a4000000-0000-4000-8000-000000000004
+      org:
+        description: Organisation slug
+        default: dcl
+      event:
+        description: Event slug
+        default: moderator-practice
+      scale:
+        description: Share of the full hall, 1 for 1,100 attendees
+        default: "1"
+      poll-minutes:
+        description: Minutes each attendee keeps checking for the open lecture
+        default: "10"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-staging
+  cancel-in-progress: false
+
+jobs:
+  attendees:
+    name: Simulated attendees (k6)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: staging-load
+    env:
+      TEST_TARGET: staging
+      TEST_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      TEST_SUPABASE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # The wrapper uses only Node's built-in modules, so no npm install.
+      # Inputs reach the shell through the environment and are checked first.
+      - name: Run the attendees
+        env:
+          SESSION: ${{ inputs.session }}
+          ORG: ${{ inputs.org }}
+          EVENT: ${{ inputs.event }}
+          SCALE: ${{ inputs.scale }}
+          POLL_MINUTES: ${{ inputs.poll-minutes }}
+        run: |
+          [[ "$SESSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "The lecture ID isn't a UUID."; exit 1; }
+          [[ "$ORG" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && "$EVENT" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "The organisation and event must be slugs."; exit 1; }
+          [[ "$SCALE" =~ ^[0-9]+(\.[0-9]+)?$ && "$POLL_MINUTES" =~ ^[0-9]+$ ]] || { echo "Scale and minutes must be numbers."; exit 1; }
+          node scripts/load/run-attendee-load.mjs --session "$SESSION" --org "$ORG" --event "$EVENT" --scale "$SCALE" --poll-minutes "$POLL_MINUTES"

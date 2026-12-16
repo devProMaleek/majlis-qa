@@ -25,10 +25,18 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
 
 - H7 is a hosted checkpoint: run it only with the product owner's approval. The design asks for staging on the same Supabase plan as production, so the result applies to the event. Both are on the Free plan ([status.md](../status.md), F8) and share one allowance of 5 GB of data out a month with the event itself, so run the full test only as often as needed. Note the egress figure on the organisation's Supabase Usage page before the run and again once it has updated afterwards: the difference is what a full hall uses in 10 minutes, which shows whether three days of lectures fit in the allowance.
 - `.env.staging.local` exists (`npm run staging:env`, see [staging-tests.md](../staging-tests.md)), and `npm run backend:seed:staging` has provided the review moderator and the practice event `dcl/moderator-practice`. Its Practice Lecture 1 (`a4000000-0000-4000-8000-000000000004`) must be open, with the review moderator assigned.
-- k6 runs from a connection that can hold over 1,100 connections at once: each simulated phone keeps its own, as a real phone does. On 16 December 2026 a home connection couldn't, so that attempt measured the connection, not staging (see Results).
-- Docker is running. The scripts use the pinned image `grafana/k6:1.8.3` and first check that Docker's clock agrees with this computer's, because the times to the moderator screen compare the two.
+- k6 runs from a connection that can hold over 1,100 connections at once: each simulated phone keeps its own, as a real phone does. On 16 December 2026 a home connection couldn't, so that attempt measured the connection, not staging (see Results). The attendees therefore run on a GitHub runner (step 2); the moderators and the check stay on this computer.
+- For the runner, the repository's `staging-load` environment holds two secrets: the staging Data API address and its publishable key, which every preview build already sends to browsers. Set them once from this computer without printing them:
+
+  ```sh
+  gh api -X PUT repos/devProMaleek/majlis-qa/environments/staging-load
+  node --env-file=.env.staging.local -e 'process.stdout.write(process.env.TEST_SUPABASE_URL)' | gh secret set STAGING_SUPABASE_URL --env staging-load
+  node --env-file=.env.staging.local -e 'process.stdout.write(process.env.TEST_SUPABASE_KEY)' | gh secret set STAGING_SUPABASE_PUBLISHABLE_KEY --env staging-load
+  ```
+
+- Wherever k6 runs, it uses the pinned image `grafana/k6:1.8.3`, and the wrapper first checks that Docker's clock agrees with that machine's. With k6 on the runner, the times to the moderator screen also compare the runner's clock with this computer's, so check this computer's first (`sntp time.apple.com` on macOS; on 16 December it was 14 ms off). `load:latency` fails a run whose send times are more than 250 ms ahead of the database's own times, and its "Stored to in the list" line compares the database's clock with this computer's, leaving the runner's out.
 - A preview's bypass token is a separate approval. Without it, leave out `--page-url`, so attendees only poll the Data API, and time the page on production at the rehearsal instead (see step 4).
-- If the per-address limit is to be on for KBC ([setup.md](setup.md#6-per-address-limit)), turn it on in staging first: every k6 request comes from this computer's one address, so a passing run shows a full burst stays under it.
+- If the per-address limit is to be on for KBC ([setup.md](setup.md#6-per-address-limit)), turn it on in staging first: every k6 request comes from one address (the runner's or this computer's), so a passing run shows a full burst stays under it.
 
 ## Running it
 
@@ -38,14 +46,22 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
    npm run load:latency -- --session a4000000-0000-4000-8000-000000000004
    ```
 
-2. In a second terminal, start the attendees. With a bypass token, type it at the hidden prompt so it stays out of the shell history:
+2. Start the attendees on GitHub: Actions → **Load test (staging)** → **Run workflow**, keeping the defaults, or from a second terminal:
+
+   ```sh
+   gh workflow run load-staging.yml
+   ```
+
+   The job takes about 15 minutes, a minute or two of which is starting up, and loads no pages. The first terminal reports about 20 seconds after the last question arrives. k6's summary, with `questions_accepted`, PASS or FAIL, is at the end of the job's log (`gh run view --log`).
+
+   Only from a connection that can hold the hall, the attendees can run on this computer instead, which also allows page loads. With a bypass token, type it at the hidden prompt so it stays out of the shell history:
 
    ```sh
    read -rs LOAD_BYPASS_TOKEN && export LOAD_BYPASS_TOKEN
    npm run load:attendee -- --session a4000000-0000-4000-8000-000000000004 --org dcl --event moderator-practice --page-url https://majlis-qa-git-<branch>-devpromaleeks-projects.vercel.app/e/dcl/moderator-practice
    ```
 
-   This takes about 13 minutes. The first terminal reports about 20 seconds after the last question arrives.
+   This takes about 13 minutes.
 
 3. When k6 finishes, compare what it confirmed with what was stored, and remove the test questions:
 
