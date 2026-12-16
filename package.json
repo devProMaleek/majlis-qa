@@ -23,7 +23,8 @@
     "test:backend": "node --env-file=.env.test.local --import tsx --test --test-concurrency=1 tests/backend/*.test.ts",
     "staging:env": "node scripts/staging-env.mjs",
     "backend:seed:staging": "node --env-file=.env.staging.local --import tsx scripts/seed-local-backend.ts",
-    "test:backend:staging": "node --env-file=.env.staging.local --import tsx --test --test-concurrency=1 tests/backend/*.test.ts"
+    "test:backend:staging": "node --env-file=.env.staging.local --import tsx --test --test-concurrency=1 tests/backend/*.test.ts",
+    "qr": "node --import tsx scripts/make-qr.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.8",
@@ -47,11 +48,13 @@
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "shadcn": "^4.23.0",
     "supabase": "^3.3.0",
     "tailwindcss": "4.3.3",
