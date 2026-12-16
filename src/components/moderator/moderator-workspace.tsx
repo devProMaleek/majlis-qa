@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { ModeratedSession } from "@/lib/auth/access";
 import {
   countByStatus,
   questionNumbers,
@@ -20,12 +22,15 @@ import {
   useModerationQueue,
   type ConnectionState,
 } from "@/lib/moderation/use-moderation-queue";
+import { useLecture } from "@/lib/moderation/use-lecture";
 import { cn } from "@/lib/utils";
 import {
   LiveQuestionCard,
   QuestionDetail,
   type QuestionMeta,
 } from "./live-question";
+import { ReadingView } from "./reading-view";
+import { SessionControls } from "./session-controls";
 
 type Filter = QuestionStatus | "all";
 const FILTERS: Filter[] = ["all", ...QUESTION_STATUSES];
@@ -110,7 +115,12 @@ function Totals({ counts }: { counts: Record<QuestionStatus, number> }) {
   );
 }
 
-export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
+export function ModeratorWorkspace({
+  session,
+}: {
+  session: ModeratedSession;
+}) {
+  const { lecture, update: updateLecture } = useLecture(session);
   const {
     questions,
     loaded,
@@ -120,7 +130,7 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
     connection,
     lastSyncedAt,
     transition,
-  } = useModerationQueue(sessionId);
+  } = useModerationQueue(session.id);
   const [filter, setFilter] = useState<Filter>("new");
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -130,6 +140,7 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
     () => new Set(),
   );
   const [notice, setNotice] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
 
   const counts = countByStatus(questions);
   const numbers = questionNumbers(questions);
@@ -148,11 +159,16 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
   const offline = connection === "offline";
   const canAct = !offline && loaded;
 
-  async function act(question: ModerationQuestion, action: QuestionAction) {
-    setNotice(null);
+  // Every action, from the list or reading mode, marks its question pending
+  // until the reply arrives, so neither can act on it again meanwhile.
+  // Returns null when saved, or the message to show when not.
+  async function run(
+    question: ModerationQuestion,
+    action: QuestionAction,
+  ): Promise<string | null> {
     setPendingIds((ids) => new Set(ids).add(question.id));
     try {
-      setNotice(await transition(question, action));
+      return await transition(question, action);
     } finally {
       setPendingIds((ids) => {
         const next = new Set(ids);
@@ -160,6 +176,11 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
         return next;
       });
     }
+  }
+
+  async function act(question: ModerationQuestion, action: QuestionAction) {
+    setNotice(null);
+    setNotice(await run(question, action));
   }
 
   let emptyMessage: string | null = null;
@@ -171,149 +192,193 @@ export function ModeratorWorkspace({ sessionId }: { sessionId: string }) {
         : `No ${FILTER_LABEL[filter].toLowerCase()} questions.`;
 
   return (
-    <section aria-labelledby="live-heading" className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-x-[50px] gap-y-3">
-        <div className="flex flex-col gap-[5px]">
-          <h2 id="live-heading" className="text-[25px] leading-tight font-bold sm:text-[31px]">
-            Live questions
-          </h2>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            Review, select and present questions to the lecturer.
-          </p>
-        </div>
-        <div className="flex flex-col gap-1">
-          <ConnectionStatus connection={connection} />
-          {lastSyncedAt && (
-            <p data-testid="last-synced" className="text-xs text-muted-foreground">
-              Last updated {syncedTime(lastSyncedAt)}
-            </p>
-          )}
-        </div>
+    <>
+      <div className="flex flex-col gap-2">
+        <p className="body-copy" dir="auto">
+          {lecture.eventName}
+        </p>
+        <h1 className="page-title break-words" dir="auto">
+          {lecture.title}
+        </h1>
+        <SessionControls
+          session={lecture}
+          onChange={updateLecture}
+          disabled={offline}
+        />
       </div>
+      <section aria-labelledby="live-heading" className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-center gap-x-[50px] gap-y-3">
+          <div className="flex flex-col gap-[5px]">
+            <h2 id="live-heading" className="text-[25px] leading-tight font-bold sm:text-[31px]">
+              Live questions
+            </h2>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              Review, select and present questions to the lecturer.
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <ConnectionStatus connection={connection} />
+            {lastSyncedAt && (
+              <p data-testid="last-synced" className="text-xs text-muted-foreground">
+                Last updated {syncedTime(lastSyncedAt)}
+              </p>
+            )}
+          </div>
+        </div>
 
-      {offline && (
-        <div role="alert" className="flex flex-col gap-3 rounded-xl border bg-card p-[18px] sm:max-w-[430px]">
-          <p className="text-base font-semibold">Connection interrupted</p>
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
-            You can still read the questions already loaded. Actions come back
-            once the screen reconnects and refreshes the list.
+        {offline && (
+          <div role="alert" className="flex flex-col gap-3 rounded-xl border bg-card p-[18px] sm:max-w-[430px]">
+            <p className="text-base font-semibold">Connection interrupted</p>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">
+              You can still read the questions already loaded. Actions come back
+              once the screen reconnects and refreshes the list.
+            </p>
+          </div>
+        )}
+        {liveUpdatesPaused && (
+          <p role="status" className="body-copy">
+            Live updates are paused. The list refreshes every 30 seconds.
           </p>
-        </div>
-      )}
-      {liveUpdatesPaused && (
-        <p role="status" className="body-copy">
-          Live updates are paused. The list refreshes every 30 seconds.
-        </p>
-      )}
-      {!offline && reloadFailed && (
-        <p role="status" className="body-copy">
-          Couldn&apos;t refresh the list. Trying again automatically.
-        </p>
-      )}
-      {notice && (
-        <p role="alert" className="rounded-xl border bg-card p-[18px] text-sm text-destructive">
-          {notice}
-        </p>
-      )}
+        )}
+        {!offline && reloadFailed && (
+          <p role="status" className="body-copy">
+            Couldn&apos;t refresh the list. Trying again automatically.
+          </p>
+        )}
+        {notice && (
+          <p role="alert" className="rounded-xl border bg-card p-[18px] text-sm text-destructive">
+            {notice}
+          </p>
+        )}
 
-      {atLimit && (
-        <p role="status" className="body-copy">
-          Showing the newest {QUESTION_LIMIT.toLocaleString("en-GB")} questions.
-        </p>
-      )}
+        {atLimit && (
+          <p role="status" className="body-copy">
+            Showing the newest {QUESTION_LIMIT.toLocaleString("en-GB")} questions.
+          </p>
+        )}
 
-      <Totals counts={counts} />
+        <Totals counts={counts} />
 
-      <Tabs
-        value={filter}
-        onValueChange={(value) => setFilter(value as Filter)}
-        className="gap-4"
-      >
-        <div className="flex flex-col gap-3">
-          <label className="relative flex items-center lg:max-w-[430px]">
-            <span className="sr-only">Search questions</span>
-            <Image
-              src="/icons/moderator/search.svg"
-              width={20}
-              height={20}
-              alt=""
-              unoptimized
-              className="pointer-events-none absolute left-[15px]"
-            />
-            <Input
-              type="search"
-              placeholder="Search questions"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="h-auto rounded-[9px] border-0 bg-card py-[15px] pl-12 text-[13px]"
-            />
-          </label>
-          <TabsList
-            variant="line"
-            aria-label="Question status"
-            className="h-auto w-full flex-wrap justify-start gap-x-1"
+        {/* FINAL 12:136 puts this card in the detail panel, which phones
+            don't have, so it sits here on every width. */}
+        <div className="flex flex-col items-start gap-[9px] rounded-xl border bg-card p-[18px] lg:max-w-[650px]">
+          <h3 className="text-base font-semibold">Reading mode</h3>
+          <p className="text-[13px] text-muted-foreground">
+            Open a distraction-free view with large text for reading aloud.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-1"
+            onClick={() => setReading(true)}
           >
-            {FILTERS.map((item) => (
-              <TabsTrigger key={item} value={item} className="flex-none px-2.5">
-                {FILTER_LABEL[item]}
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {item === "all" ? questions.length : counts[item]}
-                </span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
+            Open reading mode
+          </Button>
         </div>
-        {FILTERS.map((item) => (
-          <TabsContent key={item} value={item}>
-            <div className="grid gap-7 lg:grid-cols-[390px_minmax(0,1fr)]">
-              <div className="flex min-w-0 flex-col gap-3.5">
-                <h3 className="flex items-center gap-2.5 text-[19px] font-semibold">
-                  <Image
-                    src="/icons/moderator/inbox-desktop.svg"
-                    width={20}
-                    height={20}
-                    alt=""
-                    unoptimized
-                  />
-                  {item === "all" ? "All questions" : `${FILTER_LABEL[item]} questions`}
-                </h3>
-                {!loaded && (
-                  <p role="status" className="body-copy">
-                    Loading questions…
-                  </p>
-                )}
-                {emptyMessage && (
-                  <p className="rounded-xl border bg-card p-[18px] text-[13px] text-muted-foreground">
-                    {emptyMessage}
-                  </p>
-                )}
-                <ul aria-label="Questions" className="flex flex-col gap-3.5">
-                  {visible.map((question) => (
-                    <LiveQuestionCard
-                      key={question.id}
-                      question={question}
-                      meta={metaFor(question)}
-                      open={question.id === openId}
-                      actionsDisabled={!canAct || pendingIds.has(question.id)}
-                      onOpen={() => setOpenId(question.id)}
-                      onAction={(action) => void act(question, action)}
-                    />
-                  ))}
-                </ul>
-              </div>
-              <QuestionDetail
-                question={openQuestion}
-                meta={openQuestion && metaFor(openQuestion)}
-                actionsDisabled={
-                  !canAct ||
-                  (openQuestion !== undefined && pendingIds.has(openQuestion.id))
-                }
-                onAction={(action) => openQuestion && void act(openQuestion, action)}
+        {reading && (
+          <ReadingView
+            questions={visibleQuestions(questions, "selected", "")}
+            pendingIds={pendingIds}
+            disabled={!canAct}
+            onAnswer={async (question) => {
+              const message = await run(question, "answer");
+              return message === null ? { ok: true } : { ok: false, message };
+            }}
+            onClose={() => setReading(false)}
+          />
+        )}
+
+        <Tabs
+          value={filter}
+          onValueChange={(value) => setFilter(value as Filter)}
+          className="gap-4"
+        >
+          <div className="flex flex-col gap-3">
+            <label className="relative flex items-center lg:max-w-[430px]">
+              <span className="sr-only">Search questions</span>
+              <Image
+                src="/icons/moderator/search.svg"
+                width={20}
+                height={20}
+                alt=""
+                unoptimized
+                className="pointer-events-none absolute left-[15px]"
               />
-            </div>
-          </TabsContent>
-        ))}
-      </Tabs>
-    </section>
+              <Input
+                type="search"
+                placeholder="Search questions"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="h-auto rounded-[9px] border-0 bg-card py-[15px] pl-12 text-[13px]"
+              />
+            </label>
+            <TabsList
+              variant="line"
+              aria-label="Question status"
+              className="h-auto w-full flex-wrap justify-start gap-x-1"
+            >
+              {FILTERS.map((item) => (
+                <TabsTrigger key={item} value={item} className="flex-none px-2.5">
+                  {FILTER_LABEL[item]}
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {item === "all" ? questions.length : counts[item]}
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          {FILTERS.map((item) => (
+            <TabsContent key={item} value={item}>
+              <div className="grid gap-7 lg:grid-cols-[390px_minmax(0,1fr)]">
+                <div className="flex min-w-0 flex-col gap-3.5">
+                  <h3 className="flex items-center gap-2.5 text-[19px] font-semibold">
+                    <Image
+                      src="/icons/moderator/inbox-desktop.svg"
+                      width={20}
+                      height={20}
+                      alt=""
+                      unoptimized
+                    />
+                    {item === "all" ? "All questions" : `${FILTER_LABEL[item]} questions`}
+                  </h3>
+                  {!loaded && (
+                    <p role="status" className="body-copy">
+                      Loading questions…
+                    </p>
+                  )}
+                  {emptyMessage && (
+                    <p className="rounded-xl border bg-card p-[18px] text-[13px] text-muted-foreground">
+                      {emptyMessage}
+                    </p>
+                  )}
+                  <ul aria-label="Questions" className="flex flex-col gap-3.5">
+                    {visible.map((question) => (
+                      <LiveQuestionCard
+                        key={question.id}
+                        question={question}
+                        meta={metaFor(question)}
+                        open={question.id === openId}
+                        actionsDisabled={!canAct || pendingIds.has(question.id)}
+                        onOpen={() => setOpenId(question.id)}
+                        onAction={(action) => void act(question, action)}
+                      />
+                    ))}
+                  </ul>
+                </div>
+                <QuestionDetail
+                  question={openQuestion}
+                  meta={openQuestion && metaFor(openQuestion)}
+                  actionsDisabled={
+                    !canAct ||
+                    (openQuestion !== undefined && pendingIds.has(openQuestion.id))
+                  }
+                  onAction={(action) => openQuestion && void act(openQuestion, action)}
+                />
+              </div>
+            </TabsContent>
+          ))}
+        </Tabs>
+      </section>
+    </>
   );
 }

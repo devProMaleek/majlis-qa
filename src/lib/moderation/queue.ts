@@ -177,3 +177,17 @@ export function transitionErrorMessage(
   if (refusal === undefined) return "Not saved. Try again.";
   return refreshed ? `${refusal} The list has been refreshed.` : refusal;
 }
+
+/**
+ * A question's opening words, to name it in a message: whitespace collapsed,
+ * and at most `max` characters, cut at the last whole word where there is
+ * one. Counts characters, not UTF-16 units, so nothing is cut in half.
+ */
+export function questionExcerpt(body: string, max = 60): string {
+  const text = body.trim().replace(/\s+/g, " ");
+  const characters = Array.from(text);
+  if (characters.length <= max) return text;
+  const head = characters.slice(0, max - 1).join("");
+  const space = head.lastIndexOf(" ");
+  return `${space > head.length / 2 ? head.slice(0, space) : head}…`;
+}

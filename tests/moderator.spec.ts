@@ -527,3 +527,427 @@ test("a refused change does not claim a refresh that failed", async ({
     }),
   ).toBeVisible();
 });
+
+async function openReadingMode(page: Page) {
+  await page
+    .getByRole("button", { name: "Open reading mode", exact: true })
+    .click();
+  const reader = page.getByRole("dialog", { name: "Reading mode" });
+  await expect(reader).toBeVisible();
+  return reader;
+}
+
+// Other tests select questions in the same lecture, so step through reading
+// mode until this one shows.
+async function readUntil(reader: Locator, text: string) {
+  const body = reader.getByText(text, { exact: true });
+  const next = reader.getByRole("button", { name: "Next", exact: true });
+  await expect(reader.getByText(/^\d+ of \d+$/)).toBeVisible();
+  while (!(await body.isVisible())) {
+    await expect(next).toBeEnabled();
+    await next.click();
+  }
+  return body;
+}
+
+test("reading mode shows selected questions in large text and marks them answered", async ({
+  page,
+  browser,
+}) => {
+  const word = token();
+  const first = `What is the best time for dhikr? ${word}`;
+  const second = `How do we keep our intentions sincere? ${word}`;
+  await sendAsAttendee(browser, first, second);
+  await openModeratorScreen(page);
+  await search(page, word);
+  await showFilter(page, "All");
+  for (const body of [first, second]) {
+    await (await actionsFor(page, body))
+      .getByRole("button", { name: "Select", exact: true })
+      .click();
+    await expect(questionCard(page, body)).toContainText("Selected");
+  }
+
+  const reader = await openReadingMode(page);
+  await expect(reader).toHaveAttribute("aria-modal", "true");
+  const firstBody = await readUntil(reader, first);
+  const size = await firstBody.evaluate((element) =>
+    parseFloat(getComputedStyle(element).fontSize),
+  );
+  expect(size).toBeGreaterThanOrEqual(isLaptop(page) ? 40 : 28);
+  await expectNoAxeViolations(page);
+
+  // The arrow keys move between questions.
+  await page.keyboard.press("ArrowRight");
+  await expect(firstBody).toHaveCount(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect(firstBody).toBeVisible();
+
+  // Marking it answered moves on to the next selected question, and the
+  // keys still work from there.
+  const markAnswered = reader.getByRole("button", {
+    name: "Mark answered",
+    exact: true,
+  });
+  await markAnswered.click();
+  await expect(firstBody).toHaveCount(0);
+  await expect(markAnswered).toBeFocused();
+  await expect(reader.getByText(/^\d+ of \d+$/)).toBeVisible();
+  await reader
+    .getByRole("button", { name: "Close reading view", exact: true })
+    .click();
+  await expect(reader).toHaveCount(0);
+
+  await showFilter(page, "Answered");
+  await expect(questionCard(page, first)).toBeVisible();
+  await showFilter(page, "Selected");
+  await expect(questionCard(page, first)).toHaveCount(0);
+  await expect(questionCard(page, second)).toBeVisible();
+});
+
+test("Escape closes reading mode and returns focus to the button that opened it", async ({
+  page,
+}) => {
+  // Records the screen wake lock the reading view asks for and gives back.
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    Object.assign(window, { __wakeLock: log });
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: {
+        request: async () => {
+          log.push("request");
+          return {
+            released: false,
+            release: async () => void log.push("release"),
+            addEventListener() {},
+            removeEventListener() {},
+          };
+        },
+      },
+    });
+  });
+  const wakeLock = () =>
+    page.evaluate(
+      () => (window as unknown as { __wakeLock: string[] }).__wakeLock,
+    );
+  // Practice Lecture 2 has no selected questions.
+  await openModeratorScreen(page, `/staff/sessions/${demo.sessionC2}`);
+  const opener = page.getByRole("button", {
+    name: "Open reading mode",
+    exact: true,
+  });
+  const reader = await openReadingMode(page);
+  await expect(reader).toHaveAttribute("aria-modal", "true");
+  await expect(
+    reader.getByText(
+      "No selected questions. Select questions from the list to read them here.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect.poll(wakeLock).toEqual(["request"]);
+  // Focus stays inside while it is open.
+  for (let step = 0; step < 4; step++) {
+    await page.keyboard.press("Tab");
+    expect(
+      await reader.evaluate((element) =>
+        element.contains(document.activeElement),
+      ),
+    ).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(reader).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect.poll(wakeLock).toEqual(["request", "release"]);
+});
+
+test("a 1,000-character unbroken question wraps in reading mode at 320 px", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "narrow", "Checks the 320 px layout.");
+  const word = token();
+  const long = `${word}${"x".repeat(1000 - word.length)}`;
+  await sendAsAttendee(browser, long);
+  await openModeratorScreen(page);
+  await search(page, word);
+  await (await actionsFor(page, word))
+    .getByRole("button", { name: "Select", exact: true })
+    .click();
+  await expect(questionCard(page, word)).toHaveCount(0);
+
+  const reader = await openReadingMode(page);
+  const body = await readUntil(reader, long);
+  // The question, the box that scrolls it and the dialog all fit across: an
+  // unwrapped question would scroll sideways inside its box.
+  for (const element of [body, body.locator(".."), reader])
+    expect(
+      await element.evaluate(
+        (node) => node.scrollWidth <= node.clientWidth,
+      ),
+    ).toBe(true);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+async function withDatabase<T>(work: (db: Client) => Promise<T>): Promise<T> {
+  const db = new Client(testBackendConfig().database);
+  await db.connect();
+  try {
+    return await work(db);
+  } finally {
+    await db.end();
+  }
+}
+
+// A lecture of its own, open and assigned to the review moderator, holding
+// these questions as selected, so no other test's questions show in reading
+// mode. It goes with its event afterwards.
+async function withOwnLecture(
+  selected: string[],
+  work: (path: string) => Promise<void>,
+) {
+  const eventId = crypto.randomUUID();
+  const sessionId = crypto.randomUUID();
+  await withDatabase(async (db) => {
+    await db.query(
+      "insert into public.events (id,organisation_id,name,slug) values ($1,$2,'Reading Practice',$3)",
+      [eventId, demo.orgA, `reading-${eventId.slice(0, 8)}`],
+    );
+    await db.query(
+      "insert into public.lecture_sessions (id,organisation_id,event_id,title,status) values ($1,$2,$3,'Reading Practice Lecture','open')",
+      [sessionId, demo.orgA, eventId],
+    );
+    await db.query(
+      "insert into public.moderator_assignments (organisation_id,session_id,user_id) select $1,$2,id from auth.users where email = $3",
+      [demo.orgA, sessionId, reviewAccounts.moderator],
+    );
+    for (const [index, body] of selected.entries())
+      await db.query(
+        "insert into public.questions (organisation_id,event_id,session_id,submission_id,body,status,created_at) values ($1,$2,$3,gen_random_uuid(),$4,'selected',now() + $5 * interval '1 second')",
+        [demo.orgA, eventId, sessionId, body, index],
+      );
+  });
+  try {
+    await work(`/staff/sessions/${sessionId}`);
+  } finally {
+    await withDatabase((db) =>
+      db.query("delete from public.events where id = $1", [eventId]),
+    );
+  }
+}
+
+const lostReply =
+  "Couldn't confirm the change. Check the question's status before trying again.";
+const noSelected =
+  "No selected questions. Select questions from the list to read them here.";
+
+// Holds each "Mark answered" request until the test lets it go.
+async function holdAnswers(page: Page, finish: (route: Route) => Promise<void>) {
+  const held: Array<() => void> = [];
+  await page.route("**/rest/v1/rpc/transition_question", async (route) => {
+    await new Promise<void>((resolve) => held.push(resolve));
+    await finish(route);
+  });
+  return {
+    waiting: () => held.length,
+    release: () => held.shift()?.(),
+  };
+}
+
+test("reading mode starts each question at the top", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  const long = (opening: string) =>
+    `${opening} ${"how do we stay patient and grateful in daily life ".repeat(18)}`.trim();
+  await withOwnLecture([long("First:"), long("Second:")], async (path) => {
+    await openModeratorScreen(page, path);
+    const reader = await openReadingMode(page);
+    await expect(reader.getByText("1 of 2", { exact: true })).toBeVisible();
+    const scroller = reader.locator("p[dir=auto]").locator("..");
+    await scroller.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    expect(await scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await reader.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(reader.getByText("2 of 2", { exact: true })).toBeVisible();
+    expect(await scroller.evaluate((element) => element.scrollTop)).toBe(0);
+  });
+});
+
+test("a lost reply for the last selected question still shows in reading mode", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  const body = `Is it permissible to combine prayers when travelling? ${token()}`;
+  await withOwnLecture([body], async (path) => {
+    await openModeratorScreen(page, path);
+    // The change saves, but its reply never arrives.
+    await page.route("**/rest/v1/rpc/transition_question", async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    const reader = await openReadingMode(page);
+    await expect(reader.getByText(body, { exact: true })).toBeVisible();
+    await reader
+      .getByRole("button", { name: "Mark answered", exact: true })
+      .click();
+    // The refreshed list no longer has it as selected.
+    await expect(reader.getByText(noSelected, { exact: true })).toBeVisible();
+    await expect(reader.getByRole("alert")).toHaveText(
+      `About 'Is it permissible to combine prayers when travelling?…': ${lostReply}`,
+    );
+  });
+});
+
+test("a failed answer in reading mode says which question it was about", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  const word = token();
+  const first = `What does sabr mean in hardship? ${word}`;
+  const second = `How do we keep our prayers on time? ${word}`;
+  await withOwnLecture([first, second], async (path) => {
+    await openModeratorScreen(page, path);
+    const answers = await holdAnswers(page, (route) => route.abort());
+    const reader = await openReadingMode(page);
+    await expect(reader.getByText(first, { exact: true })).toBeVisible();
+    const markAnswered = reader.getByRole("button", {
+      name: "Mark answered",
+      exact: true,
+    });
+
+    // The first question's reply fails after the moderator has moved on.
+    // Until it arrives, no other question can be marked, so only one
+    // failure can be waiting to show.
+    await markAnswered.click();
+    await expect.poll(answers.waiting).toBe(1);
+    await reader.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(reader.getByText(second, { exact: true })).toBeVisible();
+    await expect(markAnswered).toHaveAttribute("aria-disabled", "true");
+    answers.release();
+    await expect(reader.getByRole("alert")).toHaveText(
+      `About 'What does sabr mean in hardship?…': ${lostReply}`,
+    );
+    await expect(markAnswered).not.toHaveAttribute("aria-disabled");
+
+    // A failure for the question on screen is shown as it is.
+    await markAnswered.click();
+    await expect.poll(answers.waiting).toBe(1);
+    answers.release();
+    await expect(reader.getByRole("alert")).toHaveText(lostReply);
+  });
+});
+
+test("a question marked answered in reading mode stays locked in the list until its reply arrives", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  const body = `Can we pray in a moving vehicle? ${token()}`;
+  await withOwnLecture([body], async (path) => {
+    await openModeratorScreen(page, path);
+    const answers = await holdAnswers(page, (route) => route.continue());
+    await showFilter(page, "Selected");
+    const listButton = questionCard(page, body).getByRole("button", {
+      name: "Mark answered",
+      exact: true,
+    });
+    await expect(listButton).toBeEnabled();
+
+    let reader = await openReadingMode(page);
+    await reader
+      .getByRole("button", { name: "Mark answered", exact: true })
+      .click();
+    await expect.poll(answers.waiting).toBe(1);
+    await reader
+      .getByRole("button", { name: "Close reading view", exact: true })
+      .click();
+    await expect(reader).toHaveCount(0);
+    // Still waiting for the reply: neither the list nor reading mode can act
+    // on it again.
+    await expect(listButton).toBeDisabled();
+    reader = await openReadingMode(page);
+    await expect(
+      reader.getByRole("button", { name: "Mark answered", exact: true }),
+    ).toHaveAttribute("aria-disabled", "true");
+
+    answers.release();
+    await expect(reader.getByText(noSelected, { exact: true })).toBeVisible();
+  });
+});
+
+type WakeLockLog = {
+  requested: number;
+  released: number;
+  grants: Array<() => void>;
+};
+
+test("reading mode holds one screen wake lock at a time and gives it back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  // Each request waits until the test grants it.
+  await page.addInitScript(() => {
+    const log: WakeLockLog = { requested: 0, released: 0, grants: [] };
+    Object.assign(window, { __wakeLock: log });
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: {
+        request: () =>
+          new Promise((resolve) => {
+            log.requested += 1;
+            log.grants.push(() => {
+              const sentinel = {
+                released: false,
+                release: async () => {
+                  sentinel.released = true;
+                  log.released += 1;
+                },
+                addEventListener() {},
+                removeEventListener() {},
+              };
+              resolve(sentinel);
+            });
+          }),
+      },
+    });
+  });
+  const wakeLock = () =>
+    page.evaluate(() => {
+      const log = (window as unknown as { __wakeLock: WakeLockLog })
+        .__wakeLock;
+      return {
+        requested: log.requested,
+        released: log.released,
+        waiting: log.grants.length,
+      };
+    });
+
+  await withOwnLecture([], async (path) => {
+    await openModeratorScreen(page, path);
+    const reader = await openReadingMode(page);
+    await expect
+      .poll(wakeLock)
+      .toEqual({ requested: 1, released: 0, waiting: 1 });
+    // The tab comes back into view before the first request is granted.
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await page.evaluate(() => {
+      const log = (window as unknown as { __wakeLock: WakeLockLog })
+        .__wakeLock;
+      for (const grant of log.grants.splice(0)) grant();
+    });
+    await reader
+      .getByRole("button", { name: "Close reading view", exact: true })
+      .click();
+    await expect(reader).toHaveCount(0);
+    await expect
+      .poll(wakeLock)
+      .toEqual({ requested: 1, released: 1, waiting: 0 });
+  });
+});
