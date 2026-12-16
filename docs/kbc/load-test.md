@@ -1,0 +1,96 @@
+# KBC load test
+
+Checks that Majlis Q&A copes with a full KBC hall before the event. The load runs on staging at hosted checkpoint H7 (21 December 2026), never against production: the scripts accept only the staging or local Data API, and for page loads only a branch preview or this computer. The one thing pointed at production is the page timing in step 4, five page loads from one phone-like browser.
+
+## Pass bar
+
+From the KBC pilot design, which follows PRD section 4.2:
+
+| Check | Passes when | Measured by |
+| --- | --- | --- |
+| Confirmations match stored questions, retries included | The stored count equals k6's `questions_accepted`, although 1 in 10 questions is sent twice. The database refuses a second copy of a question, so this count is the proof; `--check` also looks for duplicates | `load:latency --check` |
+| New questions appear on the moderator screen | 95% in a moderator's list within 2,000 ms of being sent, and none missing | `load:latency` |
+| The attendee page is usable on a slow phone connection | Median within 5,000 ms at 1.6 Mbps down, 750 kbps up and 300 ms round trips | `load:page` |
+| Failed requests | Fewer than 1%; a rate-limited reply isn't a failure | k6 (`http_req_failed`) |
+
+k6 also fails the run if 99% of page loads, lecture look-ups or questions don't succeed, each judged on its own, or if 95% of page requests take longer than 2 seconds. Each command prints PASS or FAIL and exits with an error on FAIL.
+
+## What it simulates
+
+- **The hall:** 1,100 attendees arrive over 2 minutes. Each opens the event page once, then asks for the open lecture every 15 seconds, as the page does, for 10 minutes.
+- **Question time:** once the hall is full, 500 questions arrive within a minute, each from a new phone. Every tenth is sent again a second later with the same IDs and text, like a phone whose confirmation was lost.
+- **Moderators:** 5 connections signed in as the review moderator, each doing what the moderator screen does: listen for the lecture's live signal, read the question list a quarter of a second after it, and again every 30 seconds. A question counts when it first appears in a list read; the live signal's own time is shown beside it.
+
+## Before starting
+
+- H7 is a hosted checkpoint: run it only with the product owner's approval. The design asks for staging on the same Supabase plan as production, so the result applies to the event.
+- `.env.staging.local` exists (`npm run staging:env`, see [staging-tests.md](../staging-tests.md)), and `npm run backend:seed:staging` has provided the review moderator and the practice event `dcl/moderator-practice`. Its Practice Lecture 1 (`a4000000-0000-4000-8000-000000000004`) must be open, with the review moderator assigned.
+- Docker is running. The scripts use the pinned image `grafana/k6:1.8.3` and first check that Docker's clock agrees with this computer's, because the times to the moderator screen compare the two.
+- A preview's bypass token is a separate approval. Without it, leave out `--page-url`, so attendees only poll the Data API, and time the page on production at the rehearsal instead (see step 4).
+- If the per-address limit is to be on for KBC ([setup.md](setup.md#6-per-address-limit)), turn it on in staging first: every k6 request comes from this computer's one address, so a passing run shows a full burst stays under it.
+
+## Running it
+
+1. Start listening as the moderators, and wait for "Listening":
+
+   ```sh
+   npm run load:latency -- --session a4000000-0000-4000-8000-000000000004
+   ```
+
+2. In a second terminal, start the attendees. With a bypass token, type it at the hidden prompt so it stays out of the shell history:
+
+   ```sh
+   read -rs LOAD_BYPASS_TOKEN && export LOAD_BYPASS_TOKEN
+   npm run load:attendee -- --session a4000000-0000-4000-8000-000000000004 --org dcl --event moderator-practice --page-url https://majlis-qa-git-<branch>-devpromaleeks-projects.vercel.app/e/dcl/moderator-practice
+   ```
+
+   This takes about 13 minutes. The first terminal reports about 20 seconds after the last question arrives.
+
+3. When k6 finishes, compare what it confirmed with what was stored, and remove the test questions:
+
+   ```sh
+   npm run load:latency -- --session a4000000-0000-4000-8000-000000000004 --check --expect <questions_accepted> --cleanup
+   ```
+
+4. Time the page on a slow phone connection, 5 runs with an empty cache:
+
+   ```sh
+   npm run load:page -- https://majlis-qa-git-<branch>-devpromaleeks-projects.vercel.app/e/dcl/moderator-practice
+   ```
+
+   Without a bypass token, do this at the rehearsal (H8) instead, with a rehearsal lecture open: it times the real attendee page on production, five loads and not a load test. Record it as "page usable".
+
+   ```sh
+   npm run load:page -- https://majlis-qa.vercel.app/e/dcl/kbc-rehearsal
+   ```
+
+## Trying it locally
+
+The same scripts at a hundredth of the volume, against the local stack. Serve the production build on port 3100 for the page (`npm run build`, then `npm run start -- --hostname 127.0.0.1 --port 3100`):
+
+```sh
+npm run backend:seed
+node --env-file=.env.test.local --import tsx scripts/load/moderator-latency.ts --session a4000000-0000-4000-8000-000000000004 --idle 15
+node --env-file=.env.test.local scripts/load/run-attendee-load.mjs --session a4000000-0000-4000-8000-000000000004 --org dcl --event moderator-practice --page-url http://127.0.0.1:3100/e/dcl/moderator-practice --scale 0.01 --ramp-seconds 15 --poll-minutes 1
+node --env-file=.env.test.local --import tsx scripts/load/moderator-latency.ts --session a4000000-0000-4000-8000-000000000004 --check --expect <questions_accepted> --cleanup
+npm run load:page -- http://127.0.0.1:3100/e/dcl/moderator-practice
+```
+
+On 16 December 2026 this passed: k6 had no failed requests and 6 of 6 questions confirmed and stored; questions appeared in all 5 moderators' lists within 337 ms at p95 (the live signal took 47 ms); and the page was usable in 3.2 seconds (median). That shows the scripts work, not that hosting copes. A run with the page address pointing nowhere failed on the page-load thresholds alone, and a question stamped 5 seconds ahead failed the clock check.
+
+## When a check fails
+
+- **`lecture-found` fails:** the practice lecture isn't open. Reopen it as the database owner: `update public.lecture_sessions set status = 'open' where id = 'a4000000-0000-4000-8000-000000000004';`.
+- **`page-opens` or `event-page` fails:** if the replies are 403 or 429, Vercel's firewall is limiting a single source address, not the app: note it and rerun without `--page-url`. Otherwise check the address and the bypass token.
+- **Questions refused as too many (`accepted` fails) with the per-address limit on:** the limit would block a full hall. Turn it off ([setup.md](setup.md#6-per-address-limit)) and record that.
+- **"Docker's clock is … off" or "Docker's clock runs ahead":** restart Docker (for Colima, `colima restart`) and run again.
+- **Questions slower than 2 seconds to appear, or never appearing:** compare with the live signal's times. A slow signal means live updates can't keep up; fast signals with slow list reads mean the database can't. Record the numbers; the plan's next step is to propose a compute upgrade.
+- **Stored count differs from what k6 confirmed, or duplicates:** a question was stored without its confirmation, or the reverse. Don't go live until it's understood.
+
+## Results
+
+Filled in at H7.
+
+| Date | Supabase and Vercel plans | Per-address limit | Confirmed / stored | In a moderator's list p50 / p95 / max | Live signal p95 | Page requests p95 | Failed requests | Page usable (median) | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | | | | |
