@@ -134,6 +134,13 @@ do $$
 declare
   busy text;
 begin
+  if not exists (
+    select 1 from public.events e
+    join public.organisations o on o.id = e.organisation_id
+    where o.slug = 'dcl' and e.slug = 'kbc-2026'
+  ) then
+    raise exception 'KBC 2026 does not exist here. Nothing was deleted.';
+  end if;
   select string_agg(s.position::text, ', ' order by s.position) into busy
   from public.lecture_sessions s
   join public.events e on e.id = s.event_id
@@ -196,9 +203,10 @@ begin
     select 1 from auth.users u
     where lower(u.email) = lower(m.email)
       and u.email_confirmed_at is not null and not u.is_anonymous
+      and (u.banned_until is null or u.banned_until <= now())
   );
   if missing is not null then
-    raise exception 'No confirmed Auth account for: %. Nothing was saved.', missing;
+    raise exception 'No confirmed, unbanned Auth account for: %. Nothing was saved.', missing;
   end if;
   if exists (
     select 1 from kbc_assignments a
@@ -274,6 +282,8 @@ where a.session_id = s.id and s.event_id = e.id and e.organisation_id = o.id
 commit;
 ```
 
+This doesn't stop an organisation admin from moderating: their membership lets them open every lecture, assigned or not. To take that away, change or remove the membership.
+
 Removing someone's membership of Deen Communications removes all their assignments with it, and takes effect on their next request.
 
 ## 3. Checks
@@ -333,8 +343,9 @@ begin
     join public.lecture_sessions s on s.id = a.session_id
     join auth.users u on u.id = a.user_id
     where s.event_id = kbc_event and u.email_confirmed_at is not null
+      and (u.banned_until is null or u.banned_until <= now())
   ) then
-    raise exception 'No lecture has a moderator with a confirmed account. Nothing was changed.';
+    raise exception 'No lecture has a moderator with a confirmed, unbanned account. Nothing was changed.';
   end if;
 end $$;
 
@@ -372,7 +383,9 @@ select public.resolve_short_code('kbc') as short_address,
 
 Then open `https://majlis-qa.vercel.app/kbc` on a phone that isn't signed in: it should land on `/e/dcl/kbc-2026` without a Vercel login. The site remembers a "not found" answer for a few minutes, so if the page was opened before publishing and still says it can't find the event, wait five minutes and try again.
 
-Make the QR code from the event's full address, as the product owner decided on 14 December 2026 (it can't change, and it opens without the extra step `/kbc` takes), once production opens without a Vercel login:
+On staging, the production address can't show the staging event. Open `/kbc-staging` on a branch preview instead (`https://majlis-qa-git-<branch>-devpromaleeks-projects.vercel.app/kbc-staging`); previews use the staging database. They stay behind the Vercel login, so sign in to Vercel on that phone first. It should land on `/e/dcl/kbc-2026-staging`.
+
+**Production only:** make the QR code from the event's full address, as the product owner decided on 14 December 2026 (it can't change, and it opens without the extra step `/kbc` takes), once production opens without a Vercel login. Never make one for staging or a preview:
 
 ```sh
 npm run qr -- https://majlis-qa.vercel.app/e/dcl/kbc-2026
@@ -389,6 +402,9 @@ begin;
 
 do $$
 begin
+  if not exists (select 1 from public.organisations where slug = 'dcl') then
+    raise exception 'Deen Communications (dcl) does not exist here. Nothing was saved.';
+  end if;
   if exists (
     select 1 from public.events e
     join public.organisations o on o.id = e.organisation_id
@@ -490,7 +506,7 @@ select address_header, address_limit from private.submission_limits;
 -- Expect the header and 600.
 ```
 
-600 per 5 minutes is above the largest burst a full hall behind one address can send (about 500 questions as question time opens), so a hall is never blocked, while one machine sending without stopping still is. The load test sends its burst from one address, so with the limit also on in staging during H7, it shows a full burst stays under it. Otherwise leave it off: moderators dismiss anything that gets through, and no secret is added to the app to work around it (ADR 002).
+The limit is 600 accepted questions per 5 minutes from one address. It allows the expected burst from a hall behind one address (about 500 questions as question time opens) and stops one machine sending without a break. But it can block a hall: 200 phones sending their 3 questions each within 5 minutes use it up, and every phone on that address is then told to wait. The load test sends its 500-question burst from one address, so with the limit also on in staging during H7 it shows the expected burst fits; it doesn't test a hall where everyone sends their 3. Turn it on only if the organisers accept that risk. Otherwise leave it off: moderators dismiss anything that gets through, and no secret is added to the app to work around it (ADR 002).
 
 If attendees in one place are told to wait although they have sent nothing, turn it off at once:
 
