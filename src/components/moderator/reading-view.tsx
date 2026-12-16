@@ -152,10 +152,14 @@ export function ReadingView({
           </Button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8 lg:px-12 lg:py-10">
+        {/* Keyed so each question starts at the top, not where the last
+            one was scrolled to. */}
+        <div
+          key={current?.id}
+          className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8 lg:px-12 lg:py-10"
+        >
           {current ? (
             <p
-              key={current.id}
               dir="auto"
               className="text-[28px] leading-snug font-semibold whitespace-pre-wrap [overflow-wrap:anywhere] sm:text-[34px] lg:text-[40px]"
             >

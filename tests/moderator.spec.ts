@@ -740,6 +740,27 @@ async function withOwnLecture(
   }
 }
 
+test("reading mode starts each question at the top", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "Checks reading mode once.");
+  const long = (opening: string) =>
+    `${opening} ${"how do we stay patient and grateful in daily life ".repeat(18)}`.trim();
+  await withOwnLecture([long("First:"), long("Second:")], async (path) => {
+    await openModeratorScreen(page, path);
+    const reader = await openReadingMode(page);
+    await expect(reader.getByText("1 of 2", { exact: true })).toBeVisible();
+    const scroller = reader.locator("p[dir=auto]").locator("..");
+    await scroller.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    expect(await scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await reader.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(reader.getByText("2 of 2", { exact: true })).toBeVisible();
+    expect(await scroller.evaluate((element) => element.scrollTop)).toBe(0);
+  });
+});
+
 type WakeLockLog = {
   requested: number;
   released: number;
