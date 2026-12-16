@@ -42,6 +42,10 @@ async function main() {
   if (!url) throw new Error("Pass the page address.");
   const runs = Number(values.runs);
   const timeout = Number(values.timeout);
+  if (!Number.isInteger(runs) || runs < 1)
+    throw new Error(`--runs must be a whole number of at least 1, not "${values.runs}".`);
+  if (!Number.isInteger(timeout) || timeout < 1)
+    throw new Error(`--timeout must be a whole number of milliseconds, not "${values.timeout}".`);
   const bypass = process.env.LOAD_BYPASS_TOKEN;
 
   const browser = await chromium.launch();
@@ -105,6 +109,8 @@ async function main() {
   } finally {
     await browser.close();
   }
+  if (times.length !== runs)
+    throw new Error(`Only ${times.length} of ${runs} runs were measured.`);
   const middle = median(times);
   console.log(`Median: ${middle} ms over ${runs} runs (limit ${MEDIAN_LIMIT_MS} ms)`);
   if (middle > MEDIAN_LIMIT_MS) {
