@@ -23,28 +23,45 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
 
 ## Before starting
 
-- H7 is a hosted checkpoint: run it only with the product owner's approval. The design asks for staging on the same Supabase plan as production, so the result applies to the event.
+- H7 is a hosted checkpoint: run it only with the product owner's approval. The design asks for staging on the same Supabase plan as production, so the result applies to the event. Both are on the Free plan ([status.md](../status.md), F8) and share one allowance of 5 GB of data out a month with the event itself, so run the full test only as often as needed. Note the egress figure on the organisation's Supabase Usage page before the run and again once it has updated afterwards: the difference is what a full hall uses in 10 minutes, which shows whether three days of lectures fit in the allowance.
 - `.env.staging.local` exists (`npm run staging:env`, see [staging-tests.md](../staging-tests.md)), and `npm run backend:seed:staging` has provided the review moderator and the practice event `dcl/moderator-practice`. Its Practice Lecture 1 (`a4000000-0000-4000-8000-000000000004`) must be open, with the review moderator assigned.
-- Docker is running. The scripts use the pinned image `grafana/k6:1.8.3` and first check that Docker's clock agrees with this computer's, because the times to the moderator screen compare the two.
+- k6 runs from a connection that can hold over 1,100 connections at once: each simulated phone keeps its own, as a real phone does. On 16 December 2026 a home connection couldn't, so that attempt measured the connection, not staging (see Results). The attendees therefore run on a GitHub runner (step 2); the moderators and the check stay on this computer.
+- For the runner, the repository's `staging-load` environment holds two secrets: the staging Data API address and its publishable key, which every preview build already sends to browsers. Set them once from this computer without printing them:
+
+  ```sh
+  gh api -X PUT repos/devProMaleek/majlis-qa/environments/staging-load
+  node --env-file=.env.staging.local -e 'process.stdout.write(process.env.TEST_SUPABASE_URL)' | gh secret set STAGING_SUPABASE_URL --env staging-load
+  node --env-file=.env.staging.local -e 'process.stdout.write(process.env.TEST_SUPABASE_KEY)' | gh secret set STAGING_SUPABASE_PUBLISHABLE_KEY --env staging-load
+  ```
+
+- Wherever k6 runs, it uses the pinned image `grafana/k6:1.8.3`. With k6 on the runner, the times to the moderator screen compare the runner's clock with this computer's, so both check theirs against the same time server (`time.google.com`) before starting: the attendee wrapper on its machine, `load:latency` on this computer. Each stops if its machine is more than 125 ms off, which keeps the two within 250 ms of each other, and prints the offset; on 16 December this computer was 16 to 21 ms ahead. The wrapper then checks that Docker's clock agrees with its machine's. Afterwards, `load:latency` also fails a run whose send times are more than 250 ms ahead of the database's own times.
 - A preview's bypass token is a separate approval. Without it, leave out `--page-url`, so attendees only poll the Data API, and time the page on production at the rehearsal instead (see step 4).
-- If the per-address limit is to be on for KBC ([setup.md](setup.md#6-per-address-limit)), turn it on in staging first: every k6 request comes from this computer's one address, so a passing run shows a full burst stays under it.
+- If the per-address limit is to be on for KBC ([setup.md](setup.md#6-per-address-limit)), turn it on in staging first: every k6 request comes from one address (the runner's or this computer's), so a passing run shows a full burst stays under it.
 
 ## Running it
 
-1. Start listening as the moderators, and wait for "Listening":
+1. Run one test at a time. Before starting, make sure no earlier run of the workflow is queued or in progress (`gh run list --workflow load-staging.yml --limit 3`) and that step 3 has removed the last run's questions: a listener started while an earlier run is still ramping up would measure that run's questions, not the next one's. Then start listening as the moderators, and wait for "Listening":
 
    ```sh
    npm run load:latency -- --session a4000000-0000-4000-8000-000000000004
    ```
 
-2. In a second terminal, start the attendees. With a bypass token, type it at the hidden prompt so it stays out of the shell history:
+2. Start the attendees on GitHub: Actions → **Load test (staging)** → **Run workflow**, keeping the defaults, or from a second terminal:
+
+   ```sh
+   gh workflow run load-staging.yml
+   ```
+
+   The job takes about 15 minutes, a minute or two of which is starting up, and loads no pages. The first terminal reports about 20 seconds after the last question arrives. k6's summary, with `questions_accepted`, PASS or FAIL, is at the end of the job's log (`gh run view --log`).
+
+   Only from a connection that can hold the hall, the attendees can run on this computer instead, which also allows page loads. With a bypass token, type it at the hidden prompt so it stays out of the shell history:
 
    ```sh
    read -rs LOAD_BYPASS_TOKEN && export LOAD_BYPASS_TOKEN
    npm run load:attendee -- --session a4000000-0000-4000-8000-000000000004 --org dcl --event moderator-practice --page-url https://majlis-qa-git-<branch>-devpromaleeks-projects.vercel.app/e/dcl/moderator-practice
    ```
 
-   This takes about 13 minutes. The first terminal reports about 20 seconds after the last question arrives.
+   This takes about 13 minutes.
 
 3. When k6 finishes, compare what it confirmed with what was stored, and remove the test questions:
 
@@ -85,12 +102,17 @@ On 16 December 2026 this passed: k6 had no failed requests and 6 of 6 questions 
 - **Questions refused as too many (`accepted` fails) with the per-address limit on:** the limit would block a full hall. Turn it off ([setup.md](setup.md#6-per-address-limit)) and record that.
 - **"Docker's clock is … off", "Couldn't confirm that Docker's clock…" or "Docker's clock runs ahead":** restart Docker (for Colima, `colima restart`) and run again.
 - **`dropped_iterations` fails:** k6 skipped some of the burst's questions because every simulated device was still busy, so the hall's burst wasn't sent in full. Note how long questions took (`http_req_duration{name:submit_question}`) and run again; if it repeats, the replies are too slow for the burst and that is the finding.
-- **Questions slower than 2 seconds to appear, or never appearing:** compare with the live signal's times. A slow signal means live updates can't keep up; fast signals with slow list reads mean the database can't. Record the numbers; the plan's next step is to propose a compute upgrade.
+- **Questions slower than 2 seconds to appear, or never appearing:** compare with the live signal's times. A slow signal means live updates can't keep up; fast signals with slow list reads mean the database can't. Record the numbers. On the Free plan the database server can't be made bigger without paying, so the choice goes back to the product owner: paid plans for December, or the attendee page checking for an open lecture less often, which lightens the database's load.
 - **Stored count differs from what k6 confirmed, or duplicates:** a question was stored without its confirmation, or the reverse. Don't go live until it's understood.
 
 ## Results
 
-Filled in at H7.
+Filled in at H7, including the Supabase egress the run used.
+
+**16 December 2026, first attempt: stopped, not a result.** Run on staging from a home connection, with k6 in Docker on this computer and no page loads. After 3 minutes 50 seconds, about 1,180 of roughly 9,000 requests had failed, almost all connections that timed out before reaching Supabase ("dial: i/o timeout"); the rest were dropped connections. Supabase sent no error replies. Meanwhile this computer's own connections to staging slowed from about 0.3 seconds to over 5, so the run was measuring the home connection and was stopped. The burst stored 184 questions, none of them twice, and they were deleted. Two measurements from it still hold:
+
+- One attendee check on staging returns 219 bytes of data and about 930 bytes of headers, about 1.15 KB in all.
+- From the same connection, a moderator's sign-in took 1 to 7 seconds and joining the lecture's private channel 1 to 9 seconds, close to the 10-second join limit. The moderator screen retries a failed join; `load:latency` stops instead, so it may need starting more than once.
 
 | Date | Supabase and Vercel plans | Per-address limit | Confirmed / stored | In a moderator's list p50 / p95 / max | Live signal p95 | Page requests p95 | Failed requests | Page usable (median) | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

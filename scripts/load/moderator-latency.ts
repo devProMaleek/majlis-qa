@@ -12,7 +12,8 @@
 //    list. Start k6 once it prints "Listening". It stops when no signal has
 //    arrived for --idle seconds, and fails if 95% of questions don't appear
 //    within 2,000 ms of being sent, if a question never appeared, or if
-//    Docker's clock runs ahead of the database's.
+//    Docker's clock runs ahead of the database's. It first checks this
+//    computer's clock against a time server, as the attendee wrapper does.
 //
 // 2. After k6:   npm run load:latency -- --session <id> --check
 //                  --expect <questions_accepted from k6's summary> [--cleanup]
@@ -23,6 +24,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { parseArgs } from "node:util";
 import { coalesceReads } from "../../src/lib/moderation/coalesce-reads";
+import { reportTimeServerClock } from "./run-attendee-load.mjs";
 import {
   reviewAccounts,
   reviewPassword,
@@ -340,6 +342,9 @@ async function main() {
   const expected = Number(values.expect);
   if (values.check && (values.expect === undefined || !Number.isInteger(expected)))
     throw new Error("Pass --expect <questions_accepted from k6's summary> with --check.");
+  // The times to the moderator screen compare this computer's clock with the
+  // one k6 stamps questions with, which the attendee wrapper checks likewise.
+  if (!values.check) await reportTimeServerClock();
 
   // Only the local stack or staging: testBackendConfig refuses production.
   const config = testBackendConfig();
