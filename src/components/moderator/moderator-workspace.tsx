@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ModeratedSession } from "@/lib/auth/access";
@@ -28,6 +29,7 @@ import {
   QuestionDetail,
   type QuestionMeta,
 } from "./live-question";
+import { ReadingView } from "./reading-view";
 import { SessionControls } from "./session-controls";
 
 type Filter = QuestionStatus | "all";
@@ -138,6 +140,7 @@ export function ModeratorWorkspace({
     () => new Set(),
   );
   const [notice, setNotice] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
 
   const counts = countByStatus(questions);
   const numbers = questionNumbers(questions);
@@ -245,6 +248,34 @@ export function ModeratorWorkspace({
         )}
 
         <Totals counts={counts} />
+
+        {/* FINAL 12:136 puts this card in the detail panel, which phones
+            don't have, so it sits here on every width. */}
+        <div className="flex flex-col items-start gap-[9px] rounded-xl border bg-card p-[18px] lg:max-w-[650px]">
+          <h3 className="text-base font-semibold">Reading mode</h3>
+          <p className="text-[13px] text-muted-foreground">
+            Open a distraction-free view with large text for reading aloud.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-1"
+            onClick={() => setReading(true)}
+          >
+            Open reading mode
+          </Button>
+        </div>
+        {reading && (
+          <ReadingView
+            questions={visibleQuestions(questions, "selected", "")}
+            disabled={!canAct}
+            onAnswer={async (question) => {
+              const message = await transition(question, "answer");
+              return message === null ? { ok: true } : { ok: false, message };
+            }}
+            onClose={() => setReading(false)}
+          />
+        )}
 
         <Tabs
           value={filter}

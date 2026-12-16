@@ -527,3 +527,168 @@ test("a refused change does not claim a refresh that failed", async ({
     }),
   ).toBeVisible();
 });
+
+async function openReadingMode(page: Page) {
+  await page
+    .getByRole("button", { name: "Open reading mode", exact: true })
+    .click();
+  const reader = page.getByRole("dialog", { name: "Reading mode" });
+  await expect(reader).toBeVisible();
+  return reader;
+}
+
+// Other tests select questions in the same lecture, so step through reading
+// mode until this one shows.
+async function readUntil(reader: Locator, text: string) {
+  const body = reader.getByText(text, { exact: true });
+  const next = reader.getByRole("button", { name: "Next", exact: true });
+  await expect(reader.getByText(/^\d+ of \d+$/)).toBeVisible();
+  while (!(await body.isVisible())) {
+    await expect(next).toBeEnabled();
+    await next.click();
+  }
+  return body;
+}
+
+test("reading mode shows selected questions in large text and marks them answered", async ({
+  page,
+  browser,
+}) => {
+  const word = token();
+  const first = `What is the best time for dhikr? ${word}`;
+  const second = `How do we keep our intentions sincere? ${word}`;
+  await sendAsAttendee(browser, first, second);
+  await openModeratorScreen(page);
+  await search(page, word);
+  await showFilter(page, "All");
+  for (const body of [first, second]) {
+    await (await actionsFor(page, body))
+      .getByRole("button", { name: "Select", exact: true })
+      .click();
+    await expect(questionCard(page, body)).toContainText("Selected");
+  }
+
+  const reader = await openReadingMode(page);
+  await expect(reader).toHaveAttribute("aria-modal", "true");
+  const firstBody = await readUntil(reader, first);
+  const size = await firstBody.evaluate((element) =>
+    parseFloat(getComputedStyle(element).fontSize),
+  );
+  expect(size).toBeGreaterThanOrEqual(isLaptop(page) ? 40 : 28);
+  await expectNoAxeViolations(page);
+
+  // The arrow keys move between questions.
+  await page.keyboard.press("ArrowRight");
+  await expect(firstBody).toHaveCount(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect(firstBody).toBeVisible();
+
+  // Marking it answered moves on to the next selected question, and the
+  // keys still work from there.
+  const markAnswered = reader.getByRole("button", {
+    name: "Mark answered",
+    exact: true,
+  });
+  await markAnswered.click();
+  await expect(firstBody).toHaveCount(0);
+  await expect(markAnswered).toBeFocused();
+  await expect(reader.getByText(/^\d+ of \d+$/)).toBeVisible();
+  await reader
+    .getByRole("button", { name: "Close reading view", exact: true })
+    .click();
+  await expect(reader).toHaveCount(0);
+
+  await showFilter(page, "Answered");
+  await expect(questionCard(page, first)).toBeVisible();
+  await showFilter(page, "Selected");
+  await expect(questionCard(page, first)).toHaveCount(0);
+  await expect(questionCard(page, second)).toBeVisible();
+});
+
+test("Escape closes reading mode and returns focus to the button that opened it", async ({
+  page,
+}) => {
+  // Records the screen wake lock the reading view asks for and gives back.
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    Object.assign(window, { __wakeLock: log });
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: {
+        request: async () => {
+          log.push("request");
+          return {
+            released: false,
+            release: async () => void log.push("release"),
+            addEventListener() {},
+            removeEventListener() {},
+          };
+        },
+      },
+    });
+  });
+  const wakeLock = () =>
+    page.evaluate(
+      () => (window as unknown as { __wakeLock: string[] }).__wakeLock,
+    );
+  // Practice Lecture 2 has no selected questions.
+  await openModeratorScreen(page, `/staff/sessions/${demo.sessionC2}`);
+  const opener = page.getByRole("button", {
+    name: "Open reading mode",
+    exact: true,
+  });
+  const reader = await openReadingMode(page);
+  await expect(reader).toHaveAttribute("aria-modal", "true");
+  await expect(
+    reader.getByText(
+      "No selected questions. Select questions from the list to read them here.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect.poll(wakeLock).toEqual(["request"]);
+  // Focus stays inside while it is open.
+  for (let step = 0; step < 4; step++) {
+    await page.keyboard.press("Tab");
+    expect(
+      await reader.evaluate((element) =>
+        element.contains(document.activeElement),
+      ),
+    ).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(reader).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect.poll(wakeLock).toEqual(["request", "release"]);
+});
+
+test("a 1,000-character unbroken question wraps in reading mode at 320 px", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "narrow", "Checks the 320 px layout.");
+  const word = token();
+  const long = `${word}${"x".repeat(1000 - word.length)}`;
+  await sendAsAttendee(browser, long);
+  await openModeratorScreen(page);
+  await search(page, word);
+  await (await actionsFor(page, word))
+    .getByRole("button", { name: "Select", exact: true })
+    .click();
+  await expect(questionCard(page, word)).toHaveCount(0);
+
+  const reader = await openReadingMode(page);
+  const body = await readUntil(reader, long);
+  // The question, the box that scrolls it and the dialog all fit across: an
+  // unwrapped question would scroll sideways inside its box.
+  for (const element of [body, body.locator(".."), reader])
+    expect(
+      await element.evaluate(
+        (node) => node.scrollWidth <= node.clientWidth,
+      ),
+    ).toBe(true);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
