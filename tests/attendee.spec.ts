@@ -407,6 +407,174 @@ test("a draft refused as closed can be sent once its lecture reopens, even after
   });
 });
 
+test("a draft kept from a closed lecture waits for the next one, and can be discarded", async ({
+  page,
+}) => {
+  await withOwnLecture(async (lecture) => {
+    await openEvent(page, lecture.path);
+    await expect(page.getByText(lecture.title, { exact: true })).toBeVisible();
+    const body = uniqueQuestion();
+    await questionBox(page).fill(body);
+    await closeLecture(page, lecture.id);
+    await expect(
+      page.getByText(
+        `'${lecture.title}' has closed, so your question wasn't sent. It's saved on this device. You can send it when the next lecture opens.`,
+        { exact: true },
+      ),
+    ).toBeVisible();
+    // Nothing else is open, so there is nowhere to send it.
+    await expect(page.getByRole("button", { name: /^Send to/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Send question" })).toBeDisabled();
+
+    // Keeping it changes nothing.
+    const discard = page.getByRole("button", { name: "Discard question" });
+    await discard.click();
+    const confirmation = page.getByRole("dialog", {
+      name: "Discard this question?",
+    });
+    await expect(
+      confirmation.getByText(
+        "It will be removed from this device and can't be recovered.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expectNoAxeViolations(page);
+    await confirmation.getByRole("button", { name: "Keep question" }).click();
+    await expect(confirmation).toHaveCount(0);
+    await expect(discard).toBeFocused();
+    await expect(questionBox(page)).toHaveValue(body);
+
+    // Discarding removes it from this device, and it stays gone.
+    await discard.click();
+    await confirmation
+      .getByRole("button", { name: "Discard question" })
+      .click();
+    // The open dialog hides the page from the accessibility tree, so wait
+    // for it to go before looking for the box.
+    await expect(confirmation).toHaveCount(0);
+    await expect(page.locator("textarea")).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Ask the lecturer", exact: true }),
+    ).toBeFocused();
+    expect(await storedDraft(page)).toBeNull();
+    await page.reload();
+    await expect(page.getByText("Questions closed", { exact: true })).toBeVisible();
+    await expect(questionBox(page)).toHaveCount(0);
+    expect(await storedCount(body)).toBe(0);
+  });
+});
+
+// An event of the test's own with an open lecture and a second one that
+// hasn't started.
+async function withTwoLectures(
+  work: (
+    first: { path: string; id: string; title: string },
+    second: { id: string; title: string },
+  ) => Promise<void>,
+) {
+  const eventId = crypto.randomUUID();
+  const slug = `next-${eventId.slice(0, 8)}`;
+  const first = {
+    id: crypto.randomUUID(),
+    title: `First Lecture ${eventId.slice(0, 8)}`,
+  };
+  const second = {
+    id: crypto.randomUUID(),
+    title: `Second Lecture ${eventId.slice(0, 8)}`,
+  };
+  await withDatabase(async (db) => {
+    await db.query(
+      "insert into public.events (id,organisation_id,name,slug,published_at) values ($1,$2,'Next Lecture Practice',$3,now())",
+      [eventId, demo.orgA, slug],
+    );
+    await db.query(
+      "insert into public.lecture_sessions (id,organisation_id,event_id,title,status,position) values ($1,$3,$4,$5,'open',1),($2,$3,$4,$6,'scheduled',2)",
+      [first.id, second.id, demo.orgA, eventId, first.title, second.title],
+    );
+  });
+  try {
+    await work({ path: `/e/dcl/${slug}`, ...first }, second);
+  } finally {
+    await withDatabase((db) =>
+      db.query("delete from public.events where id=$1", [eventId]),
+    );
+  }
+}
+
+// The first lecture closes and the second opens; the page checks again.
+async function moveToSecondLecture(
+  page: Page,
+  first: { id: string },
+  second: { id: string; title: string },
+) {
+  await setLectureStatus(first.id, "closed");
+  await setLectureStatus(second.id, "open");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText(second.title, { exact: true })).toBeVisible();
+}
+
+test("an unconfirmed send stays with its lecture when the next one opens, and is stored once", async ({
+  page,
+}) => {
+  await withTwoLectures(async (first, second) => {
+    await openEvent(page, first.path);
+    await expect(page.getByText(first.title, { exact: true })).toBeVisible();
+    // The database stores the question, but the phone never hears back.
+    await page.route(
+      submitRoute,
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    const body = uniqueQuestion();
+    await sendQuestion(page, body);
+    await expect(page.getByText(unconfirmedMessage)).toBeVisible();
+    await moveToSecondLecture(page, first, second);
+    // The question may already be in the first lecture, so only a retry
+    // there is offered, never a send to the second.
+    await expect(
+      page.getByText(
+        `We couldn't confirm that your question reached '${first.title}' before it closed. Tap Try again to check.`,
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Send to/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText(sentMessage)).toBeVisible();
+    expect(await storedCount(body)).toBe(1);
+    expect(await storedCount(body, first.id)).toBe(1);
+  });
+});
+
+test("an unconfirmed send that never arrived goes to the next lecture only after the attendee taps Send to", async ({
+  page,
+}) => {
+  await withTwoLectures(async (first, second) => {
+    await openEvent(page, first.path);
+    await expect(page.getByText(first.title, { exact: true })).toBeVisible();
+    // The request never reaches the database.
+    await page.route(submitRoute, (route) => route.abort(), { times: 1 });
+    const body = uniqueQuestion();
+    await sendQuestion(page, body);
+    await expect(page.getByText(unconfirmedMessage)).toBeVisible();
+    await moveToSecondLecture(page, first, second);
+    await expect(page.getByRole("button", { name: /^Send to/ })).toHaveCount(0);
+    // The retry finds the first lecture closed; only then is the second
+    // offered, and nothing goes there until the attendee taps it.
+    await page.getByRole("button", { name: "Try again" }).click();
+    const sendTo = page.getByRole("button", {
+      name: `Send to '${second.title}'`,
+    });
+    await expect(sendTo).toBeVisible();
+    expect(await storedCount(body)).toBe(0);
+    await sendTo.click();
+    await expect(page.getByText(sentMessage)).toBeVisible();
+    expect(await storedCount(body)).toBe(1);
+    expect(await storedCount(body, second.id)).toBe(1);
+  });
+});
+
 test("an edited draft is sent as a new question, not as the failed one", async ({
   page,
 }) => {

@@ -12,6 +12,14 @@ import {
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -93,6 +101,8 @@ export function AttendeeQuestionPanel({
   const errorId = `${ids}-error`;
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const sentRef = useRef<HTMLParagraphElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const discardRef = useRef<HTMLButtonElement>(null);
   const clientRef = useRef<ReturnType<typeof createPublicSupabaseClient>>(null);
   const refreshRef = useRef<() => void>(() => {});
   // Counts lecture checks as they start, so a reply can tell which checks
@@ -116,6 +126,7 @@ export function AttendeeQuestionPanel({
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   // The lecture the server said had closed when a question was sent to it.
   // It counts as closed until a lecture check started after that reply shows
   // it open again, however many checks fail. It is saved on the device, so a
@@ -223,6 +234,9 @@ export function AttendeeQuestionPanel({
   // closed. Only the server can tell, so "Try again" stays available and it
   // answers either "accepted" (it was stored) or "session_closed" (it wasn't).
   const blockedByClosedLecture = draftLectureClosed && !unconfirmed;
+  // The lecture open now. A question kept from a closed lecture goes there
+  // only when the attendee taps the button that names it (Review Focus 3).
+  const nextLecture = blockedByClosedLecture ? open : null;
   // A saved draft stays visible, and can be sent, even when the lecture check
   // fails: it is tied to its lecture and the server decides.
   const showForm =
@@ -250,15 +264,25 @@ export function AttendeeQuestionPanel({
   }
 
   async function send() {
-    if (sending || !online || blockedByClosedLecture) return;
+    if (sending || !online || (blockedByClosedLecture && !nextLecture)) return;
     const problem = questionBodyProblem(body);
     if (!draft || problem) {
       setNotice({ kind: problem ?? "too_short" });
       boxRef.current?.focus();
       return;
     }
+    // Moved to the lecture now open as a new question with a new ID.
+    const target = nextLecture
+      ? {
+          ...draft,
+          sessionId: nextLecture.id,
+          sessionTitle: nextLecture.title,
+          submissionId: null,
+          attemptedBody: null,
+        }
+      : draft;
     // Saved before sending, so a retry after a reload reuses the same ID.
-    const attempt = submissionIdFor(draft, () => crypto.randomUUID());
+    const attempt = submissionIdFor(target, () => crypto.randomUUID());
     keep(attempt);
     setNotice(null);
     setSending(true);
@@ -298,6 +322,12 @@ export function AttendeeQuestionPanel({
     // unconfirmed below, and "Try again" resends it with that same ID.
   }
 
+  function discard() {
+    setConfirmingDiscard(false);
+    setNotice(null);
+    keep(null);
+  }
+
   let status: string | null = null;
   if (!online)
     status = draft
@@ -306,7 +336,7 @@ export function AttendeeQuestionPanel({
   else if (draft && !sending && draftLectureClosed)
     status = unconfirmed
       ? `We couldn't confirm that your question reached '${draft.sessionTitle}' before it closed. Tap Try again to check.`
-      : `'${draft.sessionTitle}' has closed, so your question wasn't sent. It's saved on this device.`;
+      : `'${draft.sessionTitle}' has closed, so your question wasn't sent. It's saved on this device.${nextLecture ? "" : " You can send it when the next lecture opens."}`;
   else if (notice?.kind === "rate_limited") status = rateLimitCopy(notice.minutes);
   else if (notice?.kind === "invalid")
     status =
@@ -346,8 +376,10 @@ export function AttendeeQuestionPanel({
             </Badge>
           ))}
         <h1
+          ref={headingRef}
           id={`${ids}-heading`}
-          className="text-[29px] leading-tight font-bold sm:text-[34px]"
+          tabIndex={-1}
+          className="text-[29px] leading-tight font-bold outline-none sm:text-[34px]"
         >
           Ask the lecturer
         </h1>
@@ -481,11 +513,21 @@ export function AttendeeQuestionPanel({
             <div className="flex flex-col">
               <Button
                 type="submit"
-                disabled={sending || !online || blockedByClosedLecture}
+                disabled={
+                  sending ||
+                  !online ||
+                  (blockedByClosedLecture && !nextLecture)
+                }
                 className="w-full justify-between gap-3.5 rounded-[10px] px-5 py-[15px] text-left"
               >
-                <span className="min-w-0 flex-1 whitespace-normal">
-                  {sending ? "Sending…" : unconfirmed ? "Try again" : "Send question"}
+                <span className="min-w-0 flex-1 break-words whitespace-normal">
+                  {sending
+                    ? "Sending…"
+                    : nextLecture
+                      ? `Send to '${nextLecture.title}'`
+                      : unconfirmed
+                        ? "Try again"
+                        : "Send question"}
                 </span>
                 <Image
                   src="/icons/attendee/arrow.svg"
@@ -495,6 +537,17 @@ export function AttendeeQuestionPanel({
                   unoptimized
                 />
               </Button>
+              {blockedByClosedLecture && (
+                <Button
+                  ref={discardRef}
+                  type="button"
+                  variant="outline"
+                  onClick={() => setConfirmingDiscard(true)}
+                  className="mt-3 w-full rounded-[10px] py-[15px]"
+                >
+                  Discard question
+                </Button>
+              )}
               {/* Always present, so screen readers announce what appears in it. */}
               <div aria-live="polite">
                 {status && (
@@ -507,6 +560,37 @@ export function AttendeeQuestionPanel({
           </form>
         )
       )}
+
+      {/* Outside the form, which is gone once the question is discarded
+          while no lecture is open. */}
+      <Dialog open={confirmingDiscard} onOpenChange={setConfirmingDiscard}>
+        <DialogContent
+          showCloseButton={false}
+          onCloseAutoFocus={(closeEvent) => {
+            closeEvent.preventDefault();
+            (discardRef.current ?? boxRef.current ?? headingRef.current)?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Discard this question?</DialogTitle>
+            <DialogDescription>
+              It will be removed from this device and can&apos;t be recovered.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmingDiscard(false)}
+            >
+              Keep question
+            </Button>
+            <Button type="button" variant="destructive" onClick={discard}>
+              Discard question
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <p className="flex items-center gap-[7px] text-[11px] leading-snug text-muted-foreground sm:gap-3 sm:text-[13px]">
         <Image
