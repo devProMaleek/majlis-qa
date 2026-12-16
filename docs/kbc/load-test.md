@@ -13,7 +13,7 @@ From the KBC pilot design, which follows PRD section 4.2:
 | The attendee page is usable on a slow phone connection | Median within 5,000 ms at 1.6 Mbps down, 750 kbps up and 300 ms round trips | `load:page` |
 | Failed requests | Fewer than 1%; a rate-limited reply isn't a failure | k6 (`http_req_failed`) |
 
-k6 also fails the run if 99% of page loads, lecture look-ups or questions don't succeed, each judged on its own, or if 95% of page requests take longer than 2 seconds. Each command prints PASS or FAIL and exits with an error on FAIL.
+k6 also fails the run if 99% of page loads, lecture look-ups or questions don't succeed, each judged on its own, if 95% of page requests take longer than 2 seconds, or if it skips any of the burst's questions because every simulated device was busy. Each command prints PASS or FAIL and exits with an error on FAIL.
 
 ## What it simulates
 
@@ -84,6 +84,7 @@ On 16 December 2026 this passed: k6 had no failed requests and 6 of 6 questions 
 - **`page-opens` or `event-page` fails:** if the replies are 403 or 429, Vercel's firewall is limiting a single source address, not the app: note it and rerun without `--page-url`. Otherwise check the address and the bypass token.
 - **Questions refused as too many (`accepted` fails) with the per-address limit on:** the limit would block a full hall. Turn it off ([setup.md](setup.md#6-per-address-limit)) and record that.
 - **"Docker's clock is … off" or "Docker's clock runs ahead":** restart Docker (for Colima, `colima restart`) and run again.
+- **`dropped_iterations` fails:** k6 skipped some of the burst's questions because every simulated device was still busy, so the hall's burst wasn't sent in full. Note how long questions took (`http_req_duration{name:submit_question}`) and run again; if it repeats, the replies are too slow for the burst and that is the finding.
 - **Questions slower than 2 seconds to appear, or never appearing:** compare with the live signal's times. A slow signal means live updates can't keep up; fast signals with slow list reads mean the database can't. Record the numbers; the plan's next step is to propose a compute upgrade.
 - **Stored count differs from what k6 confirmed, or duplicates:** a question was stored without its confirmation, or the reverse. Don't go live until it's understood.
 

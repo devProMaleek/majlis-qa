@@ -78,6 +78,9 @@ export const options = {
   // Each kind of request is also judged on its own: about 48,000 polls
   // would otherwise hide hundreds of failed page loads or questions.
   thresholds: {
+    // k6 skips a scheduled question when no VU is free, and nothing else
+    // would notice: the stored count still matches what was accepted.
+    "dropped_iterations{scenario:burst}": ["count==0"],
     checks: ["rate>0.99"],
     "checks{check:lecture-found}": ["rate>0.99"],
     "checks{check:accepted}": ["rate>0.99"],
