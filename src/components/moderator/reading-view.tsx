@@ -4,7 +4,10 @@ import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import type { ModerationQuestion } from "@/lib/moderation/queue";
+import {
+  questionExcerpt,
+  type ModerationQuestion,
+} from "@/lib/moderation/queue";
 
 export type AnswerResult = { ok: true } | { ok: false; message: string };
 
@@ -82,24 +85,26 @@ export function ReadingView({
     id: questions[0]?.id ?? null,
     index: 0,
   }));
-  // The question a failed "Mark answered" was for, with what went wrong.
-  const [notice, setNotice] = useState<{ id: string; message: string } | null>(
-    null,
-  );
+  // A failed "Mark answered": the question it was for, named by its
+  // opening words, and what went wrong.
+  const [notice, setNotice] = useState<{
+    id: string;
+    excerpt: string;
+    message: string;
+  } | null>(null);
   useScreenWakeLock();
 
   const found = questions.findIndex((question) => question.id === shown.id);
   const index =
     found >= 0 ? found : Math.max(0, Math.min(shown.index, questions.length - 1));
   const current: ModerationQuestion | undefined = questions[index];
-  const pending = current !== undefined && pendingIds.has(current.id);
-  // A reply can arrive after the moderator has moved on, or after its
-  // question has left the list, so it says which question it is about.
-  const noticeText =
-    notice &&
-    (notice.id === current?.id
-      ? notice.message
-      : `About the question you marked answered: ${notice.message}`);
+  // One answer at a time: while any action waits for its reply, here or
+  // from the list, "Mark answered" waits too, so a late failure can only be
+  // about one question.
+  const pending = pendingIds.size > 0;
+  // That reply can arrive after the moderator has moved on, or after its
+  // question has left the list, so the notice then names the question.
+  const noticeElsewhere = notice !== null && notice.id !== current?.id;
 
   // Remember where the question on screen is now, so that if it leaves the
   // list the one that takes its place is shown, not one further on. Set
@@ -128,7 +133,12 @@ export function ReadingView({
     const question = current;
     setNotice(null);
     const result = await onAnswer(question);
-    if (!result.ok) setNotice({ id: question.id, message: result.message });
+    if (!result.ok)
+      setNotice({
+        id: question.id,
+        excerpt: questionExcerpt(question.body),
+        message: result.message,
+      });
   }
 
   return (
@@ -184,11 +194,16 @@ export function ReadingView({
 
         {/* The notice shows even when no question is left: answering the
             last one can fail after the list has dropped it. */}
-        {(current || noticeText) && (
+        {(current || notice) && (
           <div className="flex flex-col gap-3 border-t bg-card px-5 py-4 sm:px-8">
-            {noticeText && (
+            {notice && (
               <p role="alert" className="text-sm break-words text-destructive">
-                {noticeText}
+                {noticeElsewhere && (
+                  <>
+                    About &apos;<bdi>{notice.excerpt}</bdi>&apos;:{" "}
+                  </>
+                )}
+                {notice.message}
               </p>
             )}
             {current && (

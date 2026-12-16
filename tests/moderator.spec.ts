@@ -799,7 +799,7 @@ test("a lost reply for the last selected question still shows in reading mode", 
     // The refreshed list no longer has it as selected.
     await expect(reader.getByText(noSelected, { exact: true })).toBeVisible();
     await expect(reader.getByRole("alert")).toHaveText(
-      `About the question you marked answered: ${lostReply}`,
+      `About 'Is it permissible to combine prayers when travelling?…': ${lostReply}`,
     );
   });
 });
@@ -822,14 +822,18 @@ test("a failed answer in reading mode says which question it was about", async (
     });
 
     // The first question's reply fails after the moderator has moved on.
+    // Until it arrives, no other question can be marked, so only one
+    // failure can be waiting to show.
     await markAnswered.click();
     await expect.poll(answers.waiting).toBe(1);
     await reader.getByRole("button", { name: "Next", exact: true }).click();
     await expect(reader.getByText(second, { exact: true })).toBeVisible();
+    await expect(markAnswered).toHaveAttribute("aria-disabled", "true");
     answers.release();
     await expect(reader.getByRole("alert")).toHaveText(
-      `About the question you marked answered: ${lostReply}`,
+      `About 'What does sabr mean in hardship?…': ${lostReply}`,
     );
+    await expect(markAnswered).not.toHaveAttribute("aria-disabled");
 
     // A failure for the question on screen is shown as it is.
     await markAnswered.click();

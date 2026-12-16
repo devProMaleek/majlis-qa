@@ -6,6 +6,7 @@ import {
   allowedActions,
   countByStatus,
   mergeQuestions,
+  questionExcerpt,
   questionNumbers,
   receivedLabel,
   transitionErrorMessage,
@@ -223,4 +224,25 @@ test("every action has a button label", () => {
     reopen: "Reopen",
     restore: "Restore",
   });
+});
+
+test("a question is named by its opening words", () => {
+  assert.equal(
+    questionExcerpt("What does sabr mean in hardship?"),
+    "What does sabr mean in hardship?",
+  );
+  assert.equal(
+    questionExcerpt("  How do we\nkeep   our prayers on time?  "),
+    "How do we keep our prayers on time?",
+  );
+  // Cut at the last whole word, so it fits in a line of the notice.
+  assert.equal(
+    questionExcerpt(`What does sabr mean in hardship? ${"q".repeat(33)}`),
+    "What does sabr mean in hardship?…",
+  );
+  // No word break to cut at: cut at the limit, never inside a character.
+  assert.equal(questionExcerpt("x".repeat(100)), `${"x".repeat(59)}…`);
+  const emoji = questionExcerpt("🙂".repeat(70));
+  assert.equal(Array.from(emoji).length, 60);
+  assert.ok(emoji.endsWith("🙂…"));
 });
