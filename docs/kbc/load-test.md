@@ -23,7 +23,7 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
 
 ## Before starting
 
-- H7 is a hosted checkpoint: run it only with the product owner's approval. The design asks for staging on the same Supabase plan as production, so the result applies to the event.
+- H7 is a hosted checkpoint: run it only with the product owner's approval. The design asks for staging on the same Supabase plan as production, so the result applies to the event. Both are on the Free plan ([status.md](../status.md), F8) and share one allowance of 5 GB of data out a month with the event itself, so run the full test only as often as needed. Note the egress figure on the organisation's Supabase Usage page before the run and again once it has updated afterwards: the difference is what a full hall uses in 10 minutes, which shows whether three days of lectures fit in the allowance.
 - `.env.staging.local` exists (`npm run staging:env`, see [staging-tests.md](../staging-tests.md)), and `npm run backend:seed:staging` has provided the review moderator and the practice event `dcl/moderator-practice`. Its Practice Lecture 1 (`a4000000-0000-4000-8000-000000000004`) must be open, with the review moderator assigned.
 - Docker is running. The scripts use the pinned image `grafana/k6:1.8.3` and first check that Docker's clock agrees with this computer's, because the times to the moderator screen compare the two.
 - A preview's bypass token is a separate approval. Without it, leave out `--page-url`, so attendees only poll the Data API, and time the page on production at the rehearsal instead (see step 4).
@@ -85,12 +85,12 @@ On 16 December 2026 this passed: k6 had no failed requests and 6 of 6 questions 
 - **Questions refused as too many (`accepted` fails) with the per-address limit on:** the limit would block a full hall. Turn it off ([setup.md](setup.md#6-per-address-limit)) and record that.
 - **"Docker's clock is … off", "Couldn't confirm that Docker's clock…" or "Docker's clock runs ahead":** restart Docker (for Colima, `colima restart`) and run again.
 - **`dropped_iterations` fails:** k6 skipped some of the burst's questions because every simulated device was still busy, so the hall's burst wasn't sent in full. Note how long questions took (`http_req_duration{name:submit_question}`) and run again; if it repeats, the replies are too slow for the burst and that is the finding.
-- **Questions slower than 2 seconds to appear, or never appearing:** compare with the live signal's times. A slow signal means live updates can't keep up; fast signals with slow list reads mean the database can't. Record the numbers; the plan's next step is to propose a compute upgrade.
+- **Questions slower than 2 seconds to appear, or never appearing:** compare with the live signal's times. A slow signal means live updates can't keep up; fast signals with slow list reads mean the database can't. Record the numbers. On the Free plan the database server can't be made bigger without paying, so the choice goes back to the product owner: paid plans for December, or the attendee page checking for an open lecture less often, which lightens the database's load.
 - **Stored count differs from what k6 confirmed, or duplicates:** a question was stored without its confirmation, or the reverse. Don't go live until it's understood.
 
 ## Results
 
-Filled in at H7.
+Filled in at H7, including the Supabase egress the run used.
 
 | Date | Supabase and Vercel plans | Per-address limit | Confirmed / stored | In a moderator's list p50 / p95 / max | Live signal p95 | Page requests p95 | Failed requests | Page usable (median) | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
