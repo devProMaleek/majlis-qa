@@ -6,11 +6,13 @@ Updated 14 December 2026 for the attendee page (PR C): the public question submi
 
 Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 and BR-020, the moderation (FR-MOD) rows, the moderator role, Question Activity, the moderator screen, Realtime, M5 and AC-011 to AC-014. The other rows still describe `main` plus PR #6.
 
+Updated 15 December 2026 for session controls and reading mode (PR E): the summary, BR-007, FR-SES-005 to FR-SES-010, FR-QST-002 to FR-QST-004, FR-MOD-011, the moderator role, the moderator screen, M3, M5 and AC-003.
+
 ## Summary
 
 - **Matches the PRD:** the data model's core entities, tenant isolation, one open session per event, the session and question status values, manual session state changes protected against conflicting requests, staff-only question reads, disabled public sign-up, the visual tokens and Inter typography.
-- **Prepared in the database but not usable yet:** event and session creation by organisation admins through the Data API, and opening and closing sessions (`set_session_status`); no screen calls them.
-- **Missing:** reading mode, the admin screens (publishing and archiving, invitations, staff management, opening and closing sessions), QR codes, the platform administrator role, retention, monitoring and load testing.
+- **Prepared in the database but not usable yet:** event and session creation by organisation admins through the Data API; no screen calls it.
+- **Missing:** the admin screens (publishing and archiving, invitations, staff management; staff open and close sessions from the moderator screen), QR codes, the platform administrator role, retention, monitoring and load testing.
 - **Conflicts to resolve:**
   - ~~Moderators cannot open or close sessions, although the PRD lets assigned moderators do so.~~ Resolved: assigned moderators can (PR #8).
   - ~~The database accepts 1-character questions, while the PRD minimum is 10.~~ Resolved: the minimum is 10 (PR #7).
@@ -27,7 +29,7 @@ Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 an
 | BR-004 Stable public QR-code URL | Partly | `/e/{organisationSlug}/{eventSlug}` uses slugs that cannot change, even with privileged SQL. The route resolves only the hard-coded sample `dcl/kbc-2026`, and no QR code is generated. |
 | BR-005 Public page resolves the active session | Not met | RLS lets anonymous clients read only the open session of a published event, but the page does not query it; it shows sample data. |
 | BR-006 One session accepting questions | Met | Partial unique index plus `set_session_status`, tested under concurrent activation (`concurrency.test.ts`). |
-| BR-007 Manual opening and closing | Met | Only `set_session_status` changes status; there is no automatic scheduling. No UI calls it yet. |
+| BR-007 Manual opening and closing | Met | Only `set_session_status` changes status; there is no automatic scheduling. The moderator screen's "Open questions" and "Close questions" buttons call it. |
 | BR-008 Publishing does not open sessions | Met by design | `published_at` and session status are independent. There is no publish action yet (see FR-EVT-006). |
 | BR-009 No attendee registration | Met by design | Nothing asks attendees to sign in, and anonymous Auth sign-in is disabled. No submission path exists yet. |
 | BR-010, BR-011 Correct session; no silent move | Partly | Questions reference session, event and organisation together, and `session_id` cannot be updated. The submission flow that ties a draft to its session does not exist. |
@@ -66,17 +68,17 @@ Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 an
 | --- | --- | --- |
 | FR-SES-001 to FR-SES-003 Create sessions with title, order, optional lecturer | Partly | Admins can insert and edit sessions through the Data API (`title`, `position`, `lecturer_name`). No UI. |
 | FR-SES-004 Scheduled, Open, Closed lifecycle | Met | `session_status` enum. |
-| FR-SES-005, FR-SES-006 Authorised staff open and close | **Conflict** | `set_session_status` accepts organisation admins only and rejects moderators (tested). Section 11 lets assigned moderators open and close their sessions. |
-| FR-SES-007, FR-SES-008 Reject a second open session; concurrency-safe | Met | Event row lock and revision check; tested. |
-| FR-SES-009, FR-SES-010 Questions kept after closure; reopening allowed | Met by design | See BR-017, BR-018. |
+| FR-SES-005, FR-SES-006 Authorised staff open and close | Met | `set_session_status` accepts organisation admins and the lecture's assigned moderators (PR #8, backend tests). The moderator screen offers "Open questions" and "Close questions", with a confirmation before closing (`session-control.spec.ts`). |
+| FR-SES-007, FR-SES-008 Reject a second open session; concurrency-safe | Met | Event row lock and revision check; tested. On screen, a second open is refused with a message naming the lecture still open, and a change from an out-of-date screen is refused and the status refreshed (`session-control.spec.ts`). |
+| FR-SES-009, FR-SES-010 Questions kept after closure; reopening allowed | Met | See BR-017, BR-018. A closed lecture shows "Open questions" on the moderator screen, and its questions stay listed. |
 
 ### Public question submission (FR-QST)
 
 | Requirement | State | Notes |
 | --- | --- | --- |
 | FR-QST-001 Public page without authentication | **Blocked in production** | The page needs no sign-in (browser tests run it anonymously against the local stack). Production is behind Vercel Authentication, so attendees would see a Vercel login (`docs/deployment.md`, follow-up F2), and the production database lacks the submission migrations. |
-| FR-QST-002, FR-QST-003 Event and session details; unavailable state | Partly | The page shows the published event and the open lecture's title and lecturer, and "Questions are closed right now." when nothing is open (browser tests). It checks again every 15 seconds and when the attendee returns to the page; a test that a newly opened lecture appears without a reload is planned with session controls. |
-| FR-QST-004, FR-QST-008 to FR-QST-012 Submission, confirmation, draft retention, idempotency, server-side session checks | Partly | Browser tests show: confirmation only after the row is stored; the draft kept after a failed or unconfirmed send, across a reload and while offline, and cleared after a confirmed send; a retry after an unconfirmed send stores exactly one question, including when the lecture closed before the retry; an edited draft is sent as a new question; a draft the server reports as closed, rate limited or invalid is kept and gets a new submission ID next time; once the server reports a lecture closed, its draft cannot be sent again until a later lecture check shows that lecture open, even after a reload; an edit that only changes surrounding whitespace keeps the same ID (unit test); a saved draft stays visible and can be sent while the lecture check fails. The database rejects closed, scheduled, unpublished and unknown sessions (backend tests). A draft stays with the lecture it was started in; sending it to a newly opened lecture with an explicit tap is not built yet. |
+| FR-QST-002, FR-QST-003 Event and session details; unavailable state | Partly | The page shows the published event and the open lecture's title and lecturer, and "Questions are closed right now." when nothing is open (browser tests). It checks again every 15 seconds and when the attendee returns to the page; a browser test closes one lecture and opens the next from the moderator screen, and the attendee page follows without a reload (`session-control.spec.ts`). |
+| FR-QST-004, FR-QST-008 to FR-QST-012 Submission, confirmation, draft retention, idempotency, server-side session checks | Partly | Browser tests show: confirmation only after the row is stored; the draft kept after a failed or unconfirmed send, across a reload and while offline, and cleared after a confirmed send; a retry after an unconfirmed send stores exactly one question, including when the lecture closed before the retry; an edited draft is sent as a new question; a draft the server reports as closed, rate limited or invalid is kept and gets a new submission ID next time; once the server reports a lecture closed, its draft cannot be sent again until a later lecture check shows that lecture open, even after a reload; an edit that only changes surrounding whitespace keeps the same ID (unit test); a saved draft stays visible and can be sent while the lecture check fails. The database rejects closed, scheduled, unpublished and unknown sessions (backend tests). A draft stays with the lecture it was started in: when another lecture opens, it is sent there only after the attendee taps "Send to '<lecture>'", and it can be discarded with a confirmation (`session-control.spec.ts`, `attendee.spec.ts`). |
 | FR-QST-005 to FR-QST-007 Non-whitespace content, 10 to 1,000 characters | Met | The database requires 10 to 1,000 characters once surrounding whitespace is removed, counted as Unicode code points (backend tests). The page trims and counts the same way, checked against the database for each whitespace character (backend test), refuses a too-short question without sending it, and its box uses `dir="auto"` (browser tests). |
 | FR-QST-013 Attendees cannot read questions | Met | Anonymous reads of `questions` are denied (tested). |
 | FR-QST-014 Server-side abuse limits | Met per device | The database accepts 3 questions per 5 minutes per device, shared by every request (backend tests); the page shows how long to wait and keeps the draft (browser test). The per-address limit applies only when a trusted address header is configured, and none is. |
@@ -88,7 +90,7 @@ Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 an
 | FR-MOD-001 View questions for authorised sessions | Met | `/staff/sessions/{id}` opens only for the lecture's assigned moderators and its organisation's admins; RLS limits the reads (`auth.spec.ts`, backend tests). |
 | FR-MOD-002, FR-MOD-012, FR-MOD-013 Live updates, connection status, reconciliation | Met | New questions appear within seconds without a reload. The screen shows Live, Connecting, Reconnecting or Offline and the last update time, and reads the list again after reconnecting (`moderator.spec.ts`). |
 | FR-MOD-003, FR-MOD-004, FR-MOD-006 Filters, search, selected queue | Met | Status filters with counts (All, New, Selected, Answered, Dismissed) and a search of question text. The Selected filter lists questions in the order they were selected. |
-| FR-MOD-011 Reading mode | Not met | Not built yet (PR E). The preview only describes it; its "Open reading mode" button is disabled. |
+| FR-MOD-011 Reading mode | Met | "Open reading mode" shows the selected questions one at a time in large text, full screen, with Previous, Next, "Mark answered" and Close; arrow keys move between questions and Escape closes it (`moderator.spec.ts`). The ARCHIVE frame's font-size buttons are not built (see the design audit). |
 | FR-MOD-005, FR-MOD-007 to FR-MOD-010 Select, answer, dismiss, restore, reopen | Met | The screen offers only the section 9 actions for each status, with the section 9 names, and `transition_question` enforces the same table (`moderator.spec.ts`, `moderation.test.ts`). |
 | FR-MOD-014 No silent overwrites | Met | Each action sends the revision the moderator saw; a stale one is refused, the list is refreshed and the screen says another moderator changed the question (`moderator.spec.ts`, `concurrency.test.ts`). |
 | FR-MOD-015 Audit trail | Met | Each status change is recorded in `question_activity` (`moderation.test.ts`). |
@@ -97,7 +99,7 @@ Updated 15 December 2026 for the moderator screen (PR D): the summary, BR-019 an
 
 - **Platform administrator:** no role exists. Organisations and admins are provisioned with privileged SQL, and anyone holding database credentials can read questions without restriction or audit. The PRD requires that access to be exceptional, authorised, restricted and audited (section 5.4).
 - **Organisation admin:** can read their organisation's records, create and edit events and sessions, and open or close sessions. Cannot publish, archive, invite or assign without privileged SQL.
-- **Assigned moderator:** can read and moderate the questions of assigned sessions on the moderator screen. Can open and close them through `set_session_status`, but no screen offers it yet.
+- **Assigned moderator:** can read and moderate the questions of assigned sessions on the moderator screen. Can open and close them on the moderator screen.
 - **Attendee:** can read published event metadata and the open session; cannot read questions; cannot submit yet.
 
 ## Data model (section 14)
@@ -110,7 +112,7 @@ Present: Organisation, Organisation Membership, Event, Lecture Session, Moderato
 - **Responsive layout:** the Tailwind breakpoints match the PRD's bands (640 and 1024 px), and browser tests run at 320, 390, 768 and 1440 px. There is no desktop sidebar at 1024 px and above; every screen uses the same top navigation.
 - **Design source:** the screens follow ARCHIVE frames. The FINAL frames are the approved direction, and the rebuild is open (follow-up F6).
 - **Attendee screen:** has the question input, character counter, submit action (disabled) and privacy note. Event branding and session indicator use sample data. No real submission feedback.
-- **Moderator screen:** real, at `/staff/sessions/{id}`, built to the FINAL frames: totals, status filters with counts, search, the question list with actions on phones, and a detail panel with actions on laptops. It shows the connection state and the last update time, and pauses actions while offline. Reading mode is not built yet. `/preview/moderator` keeps the earlier sample screen.
+- **Moderator screen:** real, at `/staff/sessions/{id}`, built to the FINAL frames: totals, status filters with counts, search, the question list with actions on phones, and a detail panel with actions on laptops. It shows the connection state and the last update time, and pauses actions while offline. It also opens and closes the lecture and has a full-screen reading mode for selected questions. `/preview/moderator` keeps the earlier sample screen.
 - **Administrator screen:** a preview of the overview, setup checklist, sessions, team and QR entry points. All actions are disabled.
 
 ## Non-functional requirements (section 13)
@@ -136,9 +138,9 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | M0 Product definition | PRD, business rules and design references are in the repository. No prioritised delivery backlog yet. |
 | M1 Engineering foundation | Mostly done: project structure, local, staging and production environments, CI, shared tokens and components, staff authentication, migrations. The design system still follows ARCHIVE frames. |
 | M2 Organisation management | Schema, memberships and permissions done. Provisioning by privileged SQL only; no organisation management UI. |
-| M3 Events and sessions | Schema, admin Data API access and the session state function done. No publishing, archiving, UI or real public URL. |
+| M3 Events and sessions | Schema, admin Data API access and the session state function done; staff open and close sessions on the moderator screen. No publishing, archiving, event or session setup UI, or real public URL. |
 | M4 Attendee questions | Not started beyond the preview and database constraints. |
-| M5 Moderation | Mostly done: status changes with an audit trail, Realtime signals and the live moderator screen. Reading mode and opening and closing sessions on screen are not built yet. |
+| M5 Moderation | Done locally: status changes with an audit trail, Realtime signals, the live moderator screen, session controls and reading mode. Not yet on staging or production. |
 | M6 Event readiness | Not started, except CI and automated accessibility checks on previews. |
 | M7 KBC pilot | Not started. |
 
@@ -148,7 +150,7 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | --- | --- |
 | AC-001 Admin creates and publishes an event | Not met (create through the Data API only; publishing needs privileged SQL) |
 | AC-002 Multiple sessions per event | Met in the database; no UI |
-| AC-003 No multiple open sessions | Met in the database (tested) |
+| AC-003 No multiple open sessions | Met in the database (tested) and on the moderator screen, which names the lecture still open |
 | AC-004 QR code links to a stable URL | Not met |
 | AC-005 to AC-009 Anonymous submission, correct session, closed-session rejection, confirmed persistence, idempotent retry | Not met (constraints for AC-006 and AC-009 exist; no submission path) |
 | AC-010 Unauthorised users cannot read questions | Met for the Data API (tested); privileged database access is unaudited |

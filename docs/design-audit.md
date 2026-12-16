@@ -66,7 +66,7 @@ The Figma specimens assign a 100px height to primary, secondary, disabled and de
 | Error, disabled, loading, focus and keyboard styles incomplete | Use shadcn semantics and visible focus states; disabled mutations explain that the preview is not connected. |
 | Submission length minimum, rate limits and retention not defined | Display the designed 1,000-character maximum. Do not invent server rules or accept submissions. Confirm limits, draft storage/expiry and privacy wording before Phase 3. |
 | Staff role switching, invitations and organisation picker unspecified | Show organisation context, without a working role switch or tenant-access claims. Confirm membership model during authentication/RLS work. |
-| Session close confirmation, restore semantics, reading-mode shortcuts and conflict resolution incomplete | Defer mutations and reading mode until the relevant designs and server-side contracts are reviewed. |
+| Session close confirmation, restore semantics, reading-mode shortcuts and conflict resolution incomplete | Deferred in the previews. Resolved for the real moderator screen on 15 December 2026: see "Session controls and reading mode" below. |
 | Dark mode is not designed | Ship the approved light theme only, independent of system theme. |
 | QR layout uses a placeholder and example hostname | Do not generate a misleading QR; stable route shape is present, QR generation awaits an actual deployed origin. |
 
@@ -97,8 +97,25 @@ Built to FINAL `12:136` (laptop) and `12:194` (phone). The FINAL frames show onl
 | Offline card ("Actions disabled until secure reconnection and reconciliation") | Reworded to "You can still read the questions already loaded. Actions come back once the screen reconnects and refreshes the list." Shown, with actions disabled, only while the device is offline. When Realtime alone is down, actions stay available (each one checks the revision the moderator saw) and a note says "Live updates are paused. The list refreshes every 30 seconds." |
 | Totals on phones ("05 Selected" wrapping mid-word at 104 px) | Plain counts without leading zeros, smaller text and padding below 640 px, and no subtitles, so no word breaks at 320 px. |
 | Phone navigation ("Questions" pill; ARCHIVE "Sessions Questions Selected More") | Not built: the screen has one view, and "All lectures" is the way back. |
-| "Reading mode" card | Not built here; reading mode is a separate task. |
+| "Reading mode" card | Built in PR E; see "Session controls and reading mode". |
 | List order | Oldest first for New and All, selection order for Selected, most recent change first for Answered and Dismissed; the frames show newest first. |
+
+## Session controls and reading mode (15 December 2026)
+
+The FINAL moderator frames show neither session controls nor a reading view, only the "Reading mode" card in the laptop detail panel (`12:191`). Behaviour follows ARCHIVE `5:34` (reading mode) and `5:79` ("Close submissions", confirmation required), with copy from the KBC pilot plan.
+
+| Detail | Decision |
+| --- | --- |
+| Where opening and closing live | Under the lecture title, beside the status badge (Not started, Open, Closed): "Open questions" when the lecture isn't open, "Close questions" when it is. |
+| Close confirmation (ARCHIVE `5:79`) | A dialog: "Close questions for '<lecture>'?", "Attendees won't be able to send new questions. Questions already sent stay here.", with "Close questions" and "Keep open". Opening needs no confirmation. |
+| Refusals | Shown under the controls: the lecture still open is named ("'<lecture>' is still open. Close it first, or ask the admin."); a change from an out-of-date screen says "This lecture was changed by someone else. It has been refreshed." |
+| Attendee's unsent question when the lecture changes | Not designed. The question stays in the box; a closed lecture with nothing open says "You can send it when the next lecture opens."; once one opens, the button reads "Send to '<lecture>'" and nothing is sent until the attendee taps it. "Discard question" asks "Discard this question?" first. |
+| "Reading mode" card placement | FINAL `12:136` puts it in the laptop detail panel, which phones don't have, so the card (the frame's title and description, plus "Open reading mode") sits under the totals at every width. |
+| Reading view layout (ARCHIVE `5:34`) | Full screen. Top bar: "Reading mode", "n of m" and Close. The question in large type (28 px on phones, 34 px on tablets, 40 px on laptops; the frame shows 36 px) that wraps any unbroken text. Bottom bar: Previous, Next and "Mark answered". Nothing advances by itself, as the frame's footnote says. |
+| Font size buttons ("A−", "A+") and "QUESTION #103 · SELECTED" | Not built. Type scales with the screen instead, and "n of m" shows the place in the selected list; the question's number from the list is not shown yet. |
+| Shortcuts | Left and Right arrows move between questions, Escape closes and returns focus to "Open reading mode". Other keys are left to the browser. |
+| A question leaving the selected list while it is shown | The question now in its place shows; at the end of the list, the last one. Marking a question answered therefore moves on to the next. |
+| Screen sleep | The view asks the browser to keep the screen on while it is open, where the browser allows it. |
 
 ## Scope boundary
 
