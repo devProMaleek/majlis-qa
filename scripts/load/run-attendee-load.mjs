@@ -45,25 +45,69 @@ function assertLoadablePage(value) {
   );
 }
 
-/** Throws if Docker's clock is more than CLOCK_TOLERANCE_MS off this computer's. */
+/**
+ * A time printed by busybox `stat -c %y` ("2026-12-16 10:17:19.859387098
+ * +0000"), in milliseconds; undefined if it isn't one. Busybox `date` has no
+ * milliseconds, but a file's modification time does.
+ */
+export function parseStatTime(text) {
+  const match =
+    /(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})\.(\d{3})\d* ([+-]\d{2})(\d{2})/.exec(text);
+  if (!match) return undefined;
+  const [, day, time, ms, zoneHours, zoneMinutes] = match;
+  return Date.parse(`${day}T${time}.${ms}${zoneHours}:${zoneMinutes}`);
+}
+
+/**
+ * Judges a container clock `reading` taken between `before` and `after` on
+ * this computer's clock. The container's offset is then somewhere between
+ * reading - after and reading - before: "agrees" only if all of that range
+ * is within the tolerance, "off" if none of it is, otherwise "unclear".
+ */
+export function judgeClockSample({ before, after, reading }, toleranceMs = CLOCK_TOLERANCE_MS) {
+  const low = reading - after;
+  const high = reading - before;
+  const offsetMs = Math.round((low + high) / 2);
+  if (low > toleranceMs || high < -toleranceMs) return { verdict: "off", offsetMs };
+  if (Math.max(Math.abs(low), Math.abs(high)) <= toleranceMs) return { verdict: "agrees", offsetMs };
+  return { verdict: "unclear", offsetMs };
+}
+
+/** Throws unless Docker's clock is within CLOCK_TOLERANCE_MS of this computer's. */
 function checkDockerClock() {
-  const before = Date.now();
-  const probe = spawnSync(
+  // Starting a container takes a second or more, too long to bracket a
+  // reading, so the readings come from one that is already running.
+  const started = spawnSync(
     "docker",
-    ["run", "--rm", "-i", K6_IMAGE, "run", "--quiet", "--iterations", "1", "-"],
-    { input: 'export default () => console.log("now=" + Date.now());', encoding: "utf8" },
+    ["run", "-d", "--rm", "--entrypoint", "sleep", K6_IMAGE, "60"],
+    { encoding: "utf8" },
   );
-  const after = Date.now();
-  const match = /now=(\d+)/.exec(`${probe.stdout}${probe.stderr}`);
-  if (!match) throw new Error("Couldn't run k6 in Docker. Is Docker running?");
-  // The container read its clock between `before` and `after`, so a reading
-  // outside that window is clock drift, not start-up time.
-  const reading = Number(match[1]);
-  const off = reading < before ? reading - before : reading > after ? reading - after : 0;
-  if (Math.abs(off) > CLOCK_TOLERANCE_MS)
+  const id = started.stdout?.trim();
+  if (started.status !== 0 || !id) throw new Error("Couldn't run k6 in Docker. Is Docker running?");
+  try {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const before = Date.now();
+      const probe = spawnSync(
+        "docker",
+        ["exec", id, "sh", "-c", "touch /tmp/now && stat -c %y /tmp/now"],
+        { encoding: "utf8" },
+      );
+      const after = Date.now();
+      const reading = parseStatTime(probe.stdout ?? "");
+      if (reading === undefined) continue;
+      const { verdict, offsetMs } = judgeClockSample({ before, after, reading });
+      if (verdict === "agrees") return;
+      if (verdict === "off")
+        throw new Error(
+          `Docker's clock is about ${offsetMs} ms off this computer's, which would skew the times to the moderator screen. Restart Docker (for Colima: colima restart) and try again.`,
+        );
+    }
     throw new Error(
-      `Docker's clock is ${off} ms off this computer's, which would skew the times to the moderator screen. Restart Docker (for Colima: colima restart) and try again.`,
+      `Couldn't confirm that Docker's clock is within ${CLOCK_TOLERANCE_MS} ms of this computer's: Docker answered too slowly. Try again, or restart Docker (for Colima: colima restart).`,
     );
+  } finally {
+    spawnSync("docker", ["rm", "-f", id], { stdio: "ignore" });
+  }
 }
 
 function main() {
