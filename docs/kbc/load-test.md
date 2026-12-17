@@ -54,7 +54,7 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
    gh workflow run load-staging.yml
    ```
 
-   The job takes about 16 minutes, a minute or two of which is starting up, and loads no pages. It starts the moderators, waits until they're listening, runs k6, then waits for the moderators' report, which comes about 20 seconds after the last question arrives. Its log (`gh run view --log`) shows, in order: the moderators' clock offset and "Listening", k6's summary with `questions_accepted` and PASS or FAIL, the moderators' times with PASS or FAIL, and whether the moderators found as many questions as k6 confirmed. The job fails if any of the three fails.
+   The job takes about 16 minutes, a minute or two of which is starting up, and loads no pages. It starts the moderators, waits until they're listening, runs k6, then waits for the moderators' report, which comes about 20 seconds after the last question arrives. The scale must stay below 1.999, because a moderator's read stops at 1,000 questions. Its log (`gh run view --log`) shows, in order: the moderators' clock offset and "Listening", k6's summary with `questions_accepted` and PASS or FAIL, the moderators' times with PASS or FAIL, and whether the moderators found as many questions as k6 confirmed. The job fails if any of the three fails.
 
    Only from a connection that can hold the hall, the test can run on this computer instead, which also allows page loads. Start listening as the moderators and wait for "Listening":
 

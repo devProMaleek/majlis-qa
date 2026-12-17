@@ -32,7 +32,7 @@ on:
         description: Event slug
         default: moderator-practice
       scale:
-        description: Share of the full hall, 1 for 1,100 attendees
+        description: Share of the full hall, 1 for 1,100 attendees (below 1.999)
         default: "1"
       poll-minutes:
         description: Minutes each attendee keeps checking for the open lecture (1 to 15)
@@ -78,6 +78,10 @@ jobs:
           [[ "$SESSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "The lecture ID isn't a UUID."; exit 1; }
           [[ "$ORG" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && "$EVENT" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "The organisation and event must be slugs."; exit 1; }
           [[ "$SCALE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "The scale must be a number."; exit 1; }
+          # Questions as attendee-load.js counts them. A moderator's read
+          # stops at 1,000 questions, so a run of 1,000 couldn't be counted.
+          questions=$(awk -v scale="$SCALE" 'BEGIN { q = int(500 * scale + 0.5); print (q < 1 ? 1 : q) }')
+          (( questions < 1000 )) || { echo "A scale of $SCALE sends $questions questions, but a moderator's read stops at 1,000. Use a scale below 1.999."; exit 1; }
           # With the 2-minute ramp and start-up, 15 minutes of checking fits
           # well inside the job's 30-minute limit.
           [[ "$POLL_MINUTES" =~ ^([1-9]|1[0-5])$ ]] || { echo "The minutes must be a whole number from 1 to 15."; exit 1; }
