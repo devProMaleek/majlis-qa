@@ -1,16 +1,19 @@
 # Manual load test against hosted staging (KBC hosted checkpoint H7).
 #
-# Runs only the attendee half of docs/kbc/load-test.md: 1,100 simulated phones,
-# each with its own connection, need a network that can hold that many at once,
-# which a home connection couldn't on 16 December 2026. The moderator listeners
-# and the stored-count check stay on the operator's computer, as the guide
-# describes.
+# One run measures both halves of docs/kbc/load-test.md on the same GitHub
+# runner, so they share one network and one clock: five moderator listeners
+# start first, then 1,100 simulated phones (k6), each with its own connection,
+# which a home connection couldn't hold on 16 December 2026. The run then
+# checks that the moderators found as many questions as k6 confirmed. The
+# stored-count check and the cleanup need the database, so they stay on the
+# operator's computer, as the guide describes.
 #
-# Started by hand only, never by a pull request or a push. Its two values come
-# from the staging-load environment: the staging Data API address and its
-# publishable key, which every preview build already sends to browsers. The
-# database password and the secret key are never stored in GitHub, and
-# scripts/test-target.mjs refuses any address but staging's.
+# Started by hand only, never by a pull request or a push. Its three values
+# come from the staging-load environment: the staging Data API address, its
+# publishable key, which every preview build already sends to browsers, and
+# the review moderator's password. The database password and the secret key
+# are never stored in GitHub, and scripts/test-target.mjs refuses any address
+# but staging's.
 #
 # Third-party actions are pinned to full commit SHAs, as in ci.yml.
 
@@ -43,15 +46,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  attendees:
-    name: Simulated attendees (k6)
+  load:
+    name: Attendees and moderators
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     environment: staging-load
+    # Inputs reach the shell through the environment and are checked first.
     env:
       TEST_TARGET: staging
       TEST_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       TEST_SUPABASE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+      SESSION: ${{ inputs.session }}
+      ORG: ${{ inputs.org }}
+      EVENT: ${{ inputs.event }}
+      SCALE: ${{ inputs.scale }}
+      POLL_MINUTES: ${{ inputs.poll-minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,23 +69,63 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+          cache: npm
 
-      # The wrapper uses only Node's built-in modules, so no npm install. It
-      # first checks the runner's clock against time.google.com (UDP port
-      # 123), as load:latency does on the operator's computer.
-      # Inputs reach the shell through the environment and are checked first.
-      - name: Run the attendees
-        env:
-          SESSION: ${{ inputs.session }}
-          ORG: ${{ inputs.org }}
-          EVENT: ${{ inputs.event }}
-          SCALE: ${{ inputs.scale }}
-          POLL_MINUTES: ${{ inputs.poll-minutes }}
+      # The runner context isn't available in the job's env, so the output
+      # folder is set here for the later steps.
+      - name: Check the inputs
         run: |
           [[ "$SESSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "The lecture ID isn't a UUID."; exit 1; }
           [[ "$ORG" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ && "$EVENT" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "The organisation and event must be slugs."; exit 1; }
           [[ "$SCALE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "The scale must be a number."; exit 1; }
           # With the 2-minute ramp and start-up, 15 minutes of checking fits
-          # well inside the job's 25-minute limit.
+          # well inside the job's 30-minute limit.
           [[ "$POLL_MINUTES" =~ ^([1-9]|1[0-5])$ ]] || { echo "The minutes must be a whole number from 1 to 15."; exit 1; }
-          node scripts/load/run-attendee-load.mjs --session "$SESSION" --org "$ORG" --event "$EVENT" --scale "$SCALE" --poll-minutes "$POLL_MINUTES"
+          echo "OUT=$RUNNER_TEMP/load" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/load"
+
+      # For the moderator listeners. The attendee wrapper uses only Node's
+      # built-in modules.
+      - run: npm ci
+
+      # The listeners sign in as the review moderator and read only what a
+      # moderator can. They run in the background until a later step, and
+      # first check the runner's clock against time.google.com (UDP port 123),
+      # as the attendee wrapper does.
+      - name: Start the moderators
+        id: moderators
+        env:
+          TEST_REVIEW_PASSWORD: ${{ secrets.STAGING_REVIEW_PASSWORD }}
+        run: |
+          [[ -n "$TEST_REVIEW_PASSWORD" ]] || { echo "Set the STAGING_REVIEW_PASSWORD secret in the staging-load environment (docs/kbc/load-test.md)."; exit 1; }
+          nohup node --import tsx scripts/load/moderator-latency.ts --session "$SESSION" --moderator-only --report-file "$OUT/moderators.json" > "$OUT/moderators.log" 2>&1 &
+          echo $! > "$OUT/moderators.pid"
+          for _ in $(seq 1 120); do
+            grep -q '^Listening' "$OUT/moderators.log" && { cat "$OUT/moderators.log"; exit 0; }
+            kill -0 "$(cat "$OUT/moderators.pid")" 2>/dev/null || break
+            sleep 1
+          done
+          cat "$OUT/moderators.log"; echo "The moderators didn't start listening."; exit 1
+
+      - name: Run the attendees
+        run: node scripts/load/run-attendee-load.mjs --session "$SESSION" --org "$ORG" --event "$EVENT" --scale "$SCALE" --poll-minutes "$POLL_MINUTES" --summary-file "$OUT/k6-summary.json"
+
+      # The listeners stop 20 seconds after the last question, normally long
+      # before k6 does. If they're still running, k6 ended before its burst,
+      # so they're stopped and report what they saw.
+      - name: Finish the moderators
+        if: ${{ !cancelled() && steps.moderators.outcome == 'success' }}
+        run: |
+          pid="$(cat "$OUT/moderators.pid")"
+          for _ in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "The moderators were still listening after k6, so they were stopped."
+            kill -INT "$pid"
+            for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          fi
+          cat "$OUT/moderators.log"
+          [[ "$(tail -n 1 "$OUT/moderators.log")" == PASS ]]
+
+      - name: Compare the counts
+        if: ${{ !cancelled() && steps.moderators.outcome == 'success' }}
+        run: node scripts/load/compare-counts.mjs --k6-summary "$OUT/k6-summary.json" --moderators "$OUT/moderators.json"
