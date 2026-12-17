@@ -4,14 +4,18 @@
 //
 //   npm run load:attendee -- --session <id> --org <slug> --event <slug>
 //     [--page-url <preview event page>] [--scale 1]
-//     [--ramp-seconds 120] [--poll-minutes 10]
+//     [--ramp-seconds 120] [--poll-minutes 10] [--summary-file <path>]
+//
+// --summary-file saves k6's end-of-test summary as JSON there, so a later
+// step can read how many questions k6 confirmed (questions_accepted).
 //
 // A protected preview's bypass token is read from LOAD_BYPASS_TOKEN, never
 // from the command line. Production is refused: load tests never run there.
 import { spawn, spawnSync } from "node:child_process";
 import dgram from "node:dgram";
 import { lookup } from "node:dns/promises";
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync, rmSync } from "node:fs";
+import path from "node:path";
 import { parseArgs } from "node:util";
 import { assertTestApiUrl, resolveTestTarget } from "../test-target.mjs";
 
@@ -167,6 +171,24 @@ export async function reportTimeServerClock() {
   );
 }
 
+/**
+ * The `docker` arguments that run k6 on the script it reads from stdin,
+ * passing the named environment variables through. With a summary file, its
+ * folder is mounted and k6 runs as this machine's user: the image's own user
+ * can't write to a GitHub runner's folders, and k6 still exits 0 when it
+ * can't save the summary.
+ */
+export function k6DockerArgs(envNames, summary) {
+  const args = ["run", "--rm", "-i", "--add-host=host.docker.internal:host-gateway"];
+  const k6 = ["run"];
+  if (summary) {
+    const file = path.resolve(summary.file);
+    args.push("--user", `${summary.uid}:${summary.gid}`, "-v", `${path.dirname(file)}:/summary`);
+    k6.push("--summary-export", `/summary/${path.basename(file)}`);
+  }
+  return [...args, ...envNames.flatMap((name) => ["-e", name]), K6_IMAGE, ...k6, "-"];
+}
+
 /** Throws unless Docker's clock is within CLOCK_TOLERANCE_MS of this computer's. */
 function checkDockerClock() {
   // Starting a container takes a second or more, too long to bracket a
@@ -214,6 +236,7 @@ async function main() {
       scale: { type: "string", default: "1" },
       "ramp-seconds": { type: "string", default: "120" },
       "poll-minutes": { type: "string", default: "10" },
+      "summary-file": { type: "string" },
     },
   });
   if (!values.session || !values.org || !values.event)
@@ -240,22 +263,28 @@ async function main() {
     RAMP_SECONDS: values["ramp-seconds"],
     POLL_MINUTES: values["poll-minutes"],
   };
+  // An old summary must not stand in for this run's.
+  const summaryFile = values["summary-file"];
+  if (summaryFile) rmSync(summaryFile, { force: true });
   console.log(
     `k6 against the ${target} Data API, lecture ${values.session}, scale ${values.scale}.`,
   );
   const k6 = spawn(
     "docker",
-    [
-      "run", "--rm", "-i",
-      "--add-host=host.docker.internal:host-gateway",
-      ...Object.keys(passed).flatMap((name) => ["-e", name]),
-      K6_IMAGE, "run", "-",
-    ],
+    k6DockerArgs(
+      Object.keys(passed),
+      summaryFile && { file: summaryFile, uid: process.getuid(), gid: process.getgid() },
+    ),
     { env: { ...process.env, ...passed }, stdio: ["pipe", "inherit", "inherit"] },
   );
   createReadStream(new URL("./attendee-load.js", import.meta.url)).pipe(k6.stdin);
   k6.on("exit", (code) => {
     // k6 exits 99 when a threshold is crossed.
+    if (code === 0 && summaryFile && !existsSync(summaryFile)) {
+      console.error(`FAIL: k6 didn't write its summary to ${summaryFile}.`);
+      process.exitCode = 1;
+      return;
+    }
     if (code === 0) console.log("PASS");
     else if (code === 99) console.error("FAIL: a threshold was crossed (marked ✗ above).");
     else console.error(`FAIL: k6 stopped with exit code ${code}.`);
