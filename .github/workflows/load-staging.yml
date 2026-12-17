@@ -95,14 +95,16 @@ jobs:
       # The listeners sign in as the review moderator and read only what a
       # moderator can. They run in the background until a later step, and
       # first check the runner's clock against time.google.com (UDP port 123),
-      # as the attendee wrapper does.
+      # as the attendee wrapper does. k6 spreads the questions over one
+      # minute whatever the scale, so a small run's questions can come 30
+      # seconds apart: the listeners stop only after 90 seconds without one.
       - name: Start the moderators
         id: moderators
         env:
           TEST_REVIEW_PASSWORD: ${{ secrets.STAGING_REVIEW_PASSWORD }}
         run: |
           [[ -n "$TEST_REVIEW_PASSWORD" ]] || { echo "Set the STAGING_REVIEW_PASSWORD secret in the staging-load environment (docs/kbc/load-test.md)."; exit 1; }
-          nohup node --import tsx scripts/load/moderator-latency.ts --session "$SESSION" --moderator-only --report-file "$OUT/moderators.json" > "$OUT/moderators.log" 2>&1 &
+          nohup node --import tsx scripts/load/moderator-latency.ts --session "$SESSION" --moderator-only --idle 90 --report-file "$OUT/moderators.json" > "$OUT/moderators.log" 2>&1 &
           echo $! > "$OUT/moderators.pid"
           for _ in $(seq 1 120); do
             grep -q '^Listening' "$OUT/moderators.log" && { cat "$OUT/moderators.log"; exit 0; }
@@ -114,14 +116,15 @@ jobs:
       - name: Run the attendees
         run: node scripts/load/run-attendee-load.mjs --session "$SESSION" --org "$ORG" --event "$EVENT" --scale "$SCALE" --poll-minutes "$POLL_MINUTES" --summary-file "$OUT/k6-summary.json"
 
-      # The listeners stop 20 seconds after the last question, normally long
-      # before k6 does. If they're still running, k6 ended before its burst,
-      # so they're stopped and report what they saw.
+      # The listeners stop 90 seconds after the last question, usually before
+      # k6 does, and up to about 100 seconds after it with 1 minute of
+      # checking. If they're still running after 150 seconds, k6 ended before
+      # its burst, so they're stopped and report what they saw.
       - name: Finish the moderators
         if: ${{ !cancelled() && steps.moderators.outcome == 'success' }}
         run: |
           pid="$(cat "$OUT/moderators.pid")"
-          for _ in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          for _ in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
           if kill -0 "$pid" 2>/dev/null; then
             echo "The moderators were still listening after k6, so they were stopped."
             kill -INT "$pid"
