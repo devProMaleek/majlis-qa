@@ -35,6 +35,24 @@ export const demo = {
   sessionD1: "a4000000-0000-4000-8000-000000000006",
 };
 
+/**
+ * The Data API address and publishable key alone, for tools that act only as
+ * a signed-in user (the moderator-only load listeners on a GitHub runner).
+ */
+export function testApiConfig() {
+  const target = resolveTestTarget();
+  const setup = target === "staging" ? "staging:env" : "backend:env";
+  if (!process.env.TEST_SUPABASE_URL || !process.env.TEST_SUPABASE_KEY)
+    throw new Error(
+      `The ${target} test environment is missing. Run ${setup} first.`,
+    );
+  return {
+    target,
+    url: assertTestApiUrl(target, process.env.TEST_SUPABASE_URL),
+    key: process.env.TEST_SUPABASE_KEY,
+  };
+}
+
 export function testBackendConfig() {
   const target = resolveTestTarget();
   const setup = target === "staging" ? "staging:env" : "backend:env";

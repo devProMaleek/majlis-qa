@@ -1,6 +1,6 @@
 # Backend tests against hosted staging
 
-The backend suite (`tests/backend/`) runs against the isolated local stack by default, both locally and in CI. Pull-request CI never runs the staging target and holds no staging credentials. The only workflow that reaches staging is the manual load test (`.github/workflows/load-staging.yml`), whose `staging-load` environment holds just the staging address and publishable key ([kbc/load-test.md](kbc/load-test.md)). It can also run against the hosted **staging** Supabase project, `majlis-qa-staging` (project ref `hdyayzefjyzquxthhbhn`), to check grants, RLS, Auth and the session RPC through the real hosted Data API. Production is never a test target.
+The backend suite (`tests/backend/`) runs against the isolated local stack by default, both locally and in CI. Pull-request CI never runs the staging target and holds no staging credentials. The only workflow that reaches staging is the manual load test (`.github/workflows/load-staging.yml`), whose `staging-load` environment holds only the staging address, its publishable key and the review moderator's password, never the database password or the secret key ([kbc/load-test.md](kbc/load-test.md)). It can also run against the hosted **staging** Supabase project, `majlis-qa-staging` (project ref `hdyayzefjyzquxthhbhn`), to check grants, RLS, Auth and the session RPC through the real hosted Data API. Production is never a test target.
 
 ## What runs where
 
