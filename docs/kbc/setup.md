@@ -1,6 +1,6 @@
 # KBC 2026 setup, rehearsal and retention
 
-Templates for setting up KBC 2026 (24 to 26 December 2026) in the database, rehearsing it, and deleting its questions afterwards. There are no admin screens for events, lectures or staff yet, so this is done with reviewed SQL, as the first organisation admin was.
+Templates for setting up KBC 2026 (25 to 27 December 2026) in the database, rehearsing it, and deleting its questions afterwards. There are no admin screens for events, lectures or staff yet, so this is done with reviewed SQL, as the first organisation admin was.
 
 - **Who runs it:** the product owner, in the Supabase SQL editor (or psql), after approving each run. Staging first (hosted checkpoint H6), then the rehearsal (H8) and production (H9); see the plan's "Hosted checkpoints".
 - **On staging,** the review accounts' sample data already has a published `dcl/kbc-2026`. In the staging copy, replace `kbc-2026` with `kbc-2026-staging` and the short code `'kbc'` with `'kbc-staging'` throughout.
@@ -50,7 +50,7 @@ end $$;
 
 with event as (
   insert into public.events (organisation_id, name, slug, short_code, starts_on, ends_on)
-  select o.id, 'KBC 2026', 'kbc-2026', 'kbc', date '2026-12-24', date '2026-12-26'
+  select o.id, 'KBC 2026', 'kbc-2026', 'kbc', date '2026-12-25', date '2026-12-27'
   from public.organisations o
   where o.slug = 'dcl'
   returning id, organisation_id
@@ -518,7 +518,7 @@ select address_header, address_limit from private.submission_limits;
 
 ## 7. Retention
 
-KBC's questions are kept for 30 days after the event (PRD section 19) and deleted with this SQL on or after 25 January 2027 (Lagos time), unless the organisers ask otherwise. Deletion isn't automated yet. The event and its lectures stay; only what attendees sent and what moderators did with it goes.
+KBC's questions are kept for 30 days after the event (PRD section 19) and deleted with this SQL on or after 26 January 2027 (Lagos time), unless the organisers ask otherwise. Deletion isn't automated yet. The event and its lectures stay; only what attendees sent and what moderators did with it goes.
 
 First see what will go:
 
@@ -534,15 +534,15 @@ join public.organisations o on o.id = e.organisation_id
 where o.slug = 'dcl' and e.slug = 'kbc-2026';
 ```
 
-Then delete them. Question activity goes with its question. Submission attempts are salted hashes used only for the rate limit; the database clears them as new questions arrive, and this clears any left over. The block refuses to run before 25 January 2027; if the organisers ask for earlier deletion, change that date in your copy.
+Then delete them. Question activity goes with its question. Submission attempts are salted hashes used only for the rate limit; the database clears them as new questions arrive, and this clears any left over. The block refuses to run before 26 January 2027; if the organisers ask for earlier deletion, change that date in your copy.
 
 ```sql
 begin;
 
 do $$
 begin
-  if now() < timestamptz '2027-01-25 00:00:00+01' then
-    raise exception 'KBC questions are kept until 25 January 2027. Nothing was deleted.';
+  if now() < timestamptz '2027-01-26 00:00:00+01' then
+    raise exception 'KBC questions are kept until 26 January 2027. Nothing was deleted.';
   end if;
 end $$;
 

@@ -1,6 +1,6 @@
 # KBC 2026 runbook
 
-For the KBC team, 24 to 26 December 2026, 9AM to 4PM Lagos time. Paper question slips run alongside Majlis Q&A the whole time. Print this page; write the admin's phone number on the printed copy, not here.
+For the KBC team, 25 to 27 December 2026, 9AM to 4PM Lagos time. Paper question slips run alongside Majlis Q&A the whole time. Print this page; write the admin's phone number on the printed copy, not here.
 
 **Admin's phone:** ____________________
 
