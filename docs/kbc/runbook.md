@@ -17,16 +17,29 @@ For the KBC team, 25 to 27 December 2026, 9AM to 4PM Lagos time. Paper question 
 
 ## Before each day
 
-- [ ] By 8AM, before anyone signs in, the admin restarts the production project in the Supabase dashboard (`supabase-apricot-grass`, not `majlis-qa-staging`: Project Settings → General → Restart project). The free server fills its memory over time, and a restart clears it. The site can't take questions for a few minutes. It's back when the admin can sign in, choose a lecture under "Your lectures" and see **Live** (don't press "Open questions"). The event page opening isn't proof: it can open before that.
+- [ ] By 8AM, before anyone signs in, the admin restarts the production project in the Supabase dashboard (`supabase-apricot-grass`, not `majlis-qa-staging`: Project Settings → General → Restart project). The free server fills its memory over time, and a restart clears it. The site can't take questions for a few minutes. It's back when the admin can sign in, choose a lecture under "Your lectures" and see both **Live** and "Last updated" with the current time, and no "Couldn't refresh the list." (don't press "Open questions"). **Live** alone isn't proof, because the list loads separately. Nor is the event page opening: it can open before that.
 - [ ] Every moderator for the day signs in on their phone, opens their lecture, and sees **Live** at the top. Phones charged; chargers to hand.
-- [ ] The QR code and the short address are on the projector or the printed signs.
+- [ ] The QR code and the short address are ready on the projector or the printed signs. Show them all day, unless a [usage check](#vercel-usage-checks) was over its limit: then show them only near question time.
 - [ ] The admin runs the checks in [setup.md](setup.md#3-checks): every lecture has a moderator, none is open.
 - [ ] Paper slips and pens are out.
+
+## Vercel usage checks
+
+The free plan allows 1,000,000 requests in any 30 days, and going over can pause the site ([why](load-test.md#shared-lecture-check)). The admin reads "CDN Requests" on [Vercel's Usage page](https://vercel.com/devpromaleeks-projects/~/usage) at these times:
+
+| When | Limit |
+|---|---|
+| 25 December, after the last lecture | 300,000 |
+| 26 December, 12:30PM | 450,000 |
+| 26 December, after the last lecture | 600,000 |
+| 27 December, 12:30PM | 750,000 |
+
+If the figure is over the limit, then from that moment until the end of KBC show the QR code and the short address only near question time, and ask attendees to close the page once questions close.
 
 ## After each day
 
 - [ ] The admin closes any lecture still open.
-- [ ] After 25 and 26 December, the admin reads "CDN Requests" on [Vercel's Usage page](https://vercel.com/devpromaleeks-projects/~/usage). The free plan allows 1,000,000 in any 30 days, and going over can pause the site ([why](load-test.md#shared-lecture-check)). If it's over 300,000 after 25 December, or over 600,000 after 26 December, then from the next day show the QR code and the short address only near question time, and ask attendees to close the page once questions close.
+- [ ] After 25 and 26 December, the admin does the [usage check](#vercel-usage-checks).
 
 ## Reading questions
 
