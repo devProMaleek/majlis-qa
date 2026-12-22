@@ -709,6 +709,32 @@ test("a saved draft stays visible and sendable while the lecture cannot be check
   expect(stored.rows).toEqual([{ count: 1 }]);
 });
 
+test("checks for the open lecture every 30 seconds while the page is open", async ({
+  page,
+}) => {
+  let checks = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/rpc/attendee_event_state")) checks += 1;
+  });
+  // The browser's clock runs as usual while the page loads, then stops, so
+  // only the test moves it on.
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await openEvent(page);
+  await expect(
+    page.getByText("Understanding Our Deen", { exact: true }),
+  ).toBeVisible();
+  await page.clock.pauseAt(start + 20_000);
+  const whenOpened = checks;
+  for (let minute = 0; minute < 2; minute += 0.5) {
+    const checked = page.waitForResponse(stateRoute);
+    await page.clock.runFor(30_000);
+    await checked;
+  }
+  // Two minutes. The load test assumes this rate (docs/kbc/load-test.md).
+  expect(checks - whenOpened).toBe(4);
+});
+
 test("a published event with nothing open shows the closed state", async ({
   page,
 }) => {

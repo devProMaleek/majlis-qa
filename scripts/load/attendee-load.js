@@ -50,7 +50,7 @@ const retriesSent = new Counter("retries_sent");
 export const options = {
   scenarios: {
     // The hall: attendees arrive over the ramp, open the page once, then
-    // check for the open lecture every 15 seconds, as the page does.
+    // check for the open lecture every 30 seconds, as the page does.
     page: {
       executor: "ramping-vus",
       exec: "attendee",
@@ -75,7 +75,7 @@ export const options = {
       maxVUs: Math.max(10, QUESTIONS),
     },
   },
-  // Each kind of request is also judged on its own: about 48,000 polls
+  // Each kind of request is also judged on its own: about 24,000 polls
   // would otherwise hide hundreds of failed page loads or questions.
   thresholds: {
     // k6 skips a scheduled question when no VU is free, and nothing else
@@ -132,7 +132,8 @@ export function attendee() {
   check(state, {
     "lecture-found": (r) => json(r)?.session?.id === SESSION_ID,
   });
-  sleep(15);
+  // POLL_INTERVAL_MS in src/components/attendee/question-panel.tsx.
+  sleep(30);
 }
 
 export function submit() {

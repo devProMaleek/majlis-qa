@@ -52,7 +52,7 @@ The admin makes the call, closes the open lecture so no question arrives unseen,
 On production, with the `kbc-rehearsal` event from [setup.md](setup.md#5-rehearsal) and real phones, iPhones included:
 
 - [ ] Scan a printed QR code made with `npm run qr -- https://majlis-qa.vercel.app/e/dcl/kbc-rehearsal`, and type `majlis-qa.vercel.app/rehearsal` on another phone; both open the rehearsal page without a Vercel login.
-- [ ] A moderator signs in and opens Lecture 1; attendees' phones show it within about 15 seconds, without reloading.
+- [ ] A moderator signs in and opens Lecture 1; attendees' phones show it within about 30 seconds, without reloading.
 - [ ] Questions sent from several phones appear on the moderator's screen within about 2 seconds.
 - [ ] Select, reading mode and "Mark answered" work on a phone; "Close questions" stops new questions, and an attendee's unsent text stays on their phone.
 - [ ] Opening Lecture 2 while Lecture 1 is open is refused; it opens once Lecture 1 is closed.

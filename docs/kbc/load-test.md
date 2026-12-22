@@ -17,7 +17,7 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
 
 ## What it simulates
 
-- **The hall:** 1,100 attendees arrive over 2 minutes. Each opens the event page once, then asks for the open lecture every 15 seconds, as the page does, for 10 minutes.
+- **The hall:** 1,100 attendees arrive over 2 minutes. Each opens the event page once, then asks for the open lecture every 30 seconds, as the page does, for 10 minutes. Every phone keeps asking throughout, which is harsher than a real hall: a locked phone, or one showing another app, doesn't ask. Until 22 December 2026 the page and the test asked every 15 seconds, so the results below up to 21 December are for twice as many checks.
 - **Question time:** once the hall is full, 500 questions arrive within a minute, each from a new phone. Every tenth is sent again a second later with the same IDs and text, like a phone whose confirmation was lost.
 - **Moderators:** 5 connections signed in as the review moderator, each doing what the moderator screen does: listen for the lecture's live signal, read the question list a quarter of a second after it, and again every 30 seconds. A question counts when it first appears in a list read; the live signal's own time is shown beside it.
 

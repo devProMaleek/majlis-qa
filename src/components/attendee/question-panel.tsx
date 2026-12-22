@@ -49,7 +49,9 @@ import { createPublicSupabaseClient } from "@/lib/supabase/public";
 // Attendees never use Realtime (1,000+ phones would exceed its connection
 // limits), so the page asks for the open lecture on this interval while it is
 // visible, and again whenever the phone comes back to it or back online.
-const POLL_INTERVAL_MS = 15_000;
+// The load test's attendees wait as long: change both together
+// (scripts/load/attendee-load.js).
+const POLL_INTERVAL_MS = 30_000;
 
 type Lecture = NonNullable<EventState["session"]>;
 type LectureState =
