@@ -715,32 +715,54 @@ test("a saved draft stays visible and sendable while the lecture cannot be check
 // Opens an event with the page's clock stopped, then counts its checks while
 // the test moves the clock on, half a minute at a time.
 async function checksInFourMinutes(page: Page, path: string, ready: string) {
-  let checks = 0;
-  let answered = 0;
-  let direct = 0;
-  page.on("request", (request) => {
-    if (request.url().includes("/api/lecture/")) checks += 1;
-    if (request.url().includes("/rpc/attendee_event_state")) direct += 1;
+  // Counted inside the page, because Playwright can report a request a moment
+  // after it starts, too late for the waits below to see it.
+  await page.addInitScript(() => {
+    const counts = { shared: 0, direct: 0, unanswered: 0 };
+    const send = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes("/rpc/attendee_event_state")) counts.direct += 1;
+      if (!url.includes("/api/lecture/")) return send(input, init);
+      counts.shared += 1;
+      counts.unanswered += 1;
+      try {
+        return await send(input, init);
+      } finally {
+        counts.unanswered -= 1;
+      }
+    };
+    Object.assign(window, { lectureChecks: counts });
   });
-  page.on("requestfinished", (request) => {
-    if (request.url().includes("/api/lecture/")) answered += 1;
-  });
-  // The browser's clock runs as usual while the page loads, then stops, so
-  // only the test moves it on.
-  await page.clock.install();
-  await openEvent(page, path);
-  await expect(page.getByText(ready, { exact: true })).toBeVisible();
-  // Counted from now, however long the page took to load.
-  const opened = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(opened + 10_000);
-  const whenOpened = checks;
+  const counts = () =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            lectureChecks: { shared: number; direct: number; unanswered: number };
+          }
+        ).lectureChecks,
+    );
+  // The page's clock is stopped before it loads, so a slow load can't start a
+  // check or time one out. The page needs a few ticks before it appears.
+  const start = new Date("2026-12-25T09:00:00Z").getTime();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 1_000);
+  await page.goto(path);
+  await expect(async () => {
+    await page.clock.runFor(100);
+    await expect(page.getByText(ready, { exact: true })).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 20_000 });
+  const whenOpened = await counts();
+  expect(whenOpened.shared).toBe(1);
   for (let step = 0; step < 8; step += 1) {
     await page.clock.runFor(30_000);
     // Let a check that has just started finish before the next is due.
-    await expect.poll(() => checks - answered).toBe(0);
+    await expect.poll(async () => (await counts()).unanswered).toBe(0);
   }
-  expect(direct).toBe(0);
-  return checks - whenOpened;
+  const after = await counts();
+  expect(after.direct).toBe(0);
+  return after.shared - whenOpened.shared;
 }
 
 // docs/kbc/load-test.md works out Vercel's monthly requests from these rates.
