@@ -31,10 +31,10 @@ The free plan allows 1,000,000 requests in any 30 days, and going over can pause
 |---|---|
 | 25 December, after the last lecture | 300,000 |
 | 26 December, 12:30PM | 450,000 |
-| 26 December, after the last lecture | 600,000 |
-| 27 December, 12:30PM | 750,000 |
+| 26 December, after the last lecture | 450,000 |
+| 27 December, 12:30PM | 450,000 |
 
-If the figure is over the limit, then from that moment until the end of KBC show the QR code and the short address only near question time, and ask attendees to close the page once questions close.
+If the figure is over the limit, then from that moment until the end of KBC show the QR code and the short address only near question time, and ask attendees to close the page once questions close. If the site pauses anyway, [switch to paper](#switch-to-paper-only-when).
 
 ## After each day
 
