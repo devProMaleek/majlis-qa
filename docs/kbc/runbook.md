@@ -17,6 +17,7 @@ For the KBC team, 25 to 27 December 2026, 9AM to 4PM Lagos time. Paper question 
 
 ## Before each day
 
+- [ ] By 8AM, before anyone signs in, the admin restarts the production project in the Supabase dashboard (`supabase-apricot-grass`, not `majlis-qa-staging`: Project Settings → General → Restart project). The free server fills its memory over time, and a restart clears it. The site can't take questions for a few minutes; carry on once the event page opens.
 - [ ] Every moderator for the day signs in on their phone, opens their lecture, and sees **Live** at the top. Phones charged; chargers to hand.
 - [ ] The QR code and the short address are on the projector or the printed signs.
 - [ ] The admin runs the checks in [setup.md](setup.md#3-checks): every lecture has a moderator, none is open.
