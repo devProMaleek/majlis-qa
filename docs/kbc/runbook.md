@@ -17,11 +17,16 @@ For the KBC team, 25 to 27 December 2026, 9AM to 4PM Lagos time. Paper question 
 
 ## Before each day
 
-- [ ] By 8AM, before anyone signs in, the admin restarts the production project in the Supabase dashboard (`supabase-apricot-grass`, not `majlis-qa-staging`: Project Settings → General → Restart project). The free server fills its memory over time, and a restart clears it. The site can't take questions for a few minutes; carry on once the event page opens.
+- [ ] By 8AM, before anyone signs in, the admin restarts the production project in the Supabase dashboard (`supabase-apricot-grass`, not `majlis-qa-staging`: Project Settings → General → Restart project). The free server fills its memory over time, and a restart clears it. The site can't take questions for a few minutes. It's back when the admin can sign in, choose a lecture under "Your lectures" and see **Live** (don't press "Open questions"). The event page opening isn't proof: it can open before that.
 - [ ] Every moderator for the day signs in on their phone, opens their lecture, and sees **Live** at the top. Phones charged; chargers to hand.
 - [ ] The QR code and the short address are on the projector or the printed signs.
 - [ ] The admin runs the checks in [setup.md](setup.md#3-checks): every lecture has a moderator, none is open.
 - [ ] Paper slips and pens are out.
+
+## After each day
+
+- [ ] The admin closes any lecture still open.
+- [ ] After 25 and 26 December, the admin reads "CDN Requests" on [Vercel's Usage page](https://vercel.com/devpromaleeks-projects/~/usage). The free plan allows 1,000,000 in any 30 days, and going over can pause the site ([why](load-test.md#shared-lecture-check)). If it's over 300,000 after 25 December, or over 600,000 after 26 December, then from the next day show the QR code and the short address only near question time, and ask attendees to close the page once questions close.
 
 ## Reading questions
 
