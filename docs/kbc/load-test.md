@@ -54,7 +54,13 @@ k6 also fails the run if 99% of page loads, lecture look-ups or questions don't 
    gh workflow run load-staging.yml
    ```
 
-   The job takes about 16 minutes, a minute or two of which is starting up, and loads no pages. It starts the moderators, waits until they're listening, runs k6, then waits for the moderators' report, which comes about 90 seconds after the last question arrives (k6 spreads the questions over a minute, so a small run's can come 30 seconds apart). The scale must stay below 1.999, because a moderator's read stops at 1,000 questions. Its log (`gh run view --log`) shows, in order: the moderators' clock offset and "Listening", k6's summary with `questions_accepted` and PASS or FAIL, the moderators' times with PASS or FAIL, and whether the moderators found as many questions as k6 confirmed. The job fails if any of the three fails.
+   After the failure on 21 December 2026, which began about 9 minutes in, run it for the longest time allowed, so a slow build-up has time to show:
+
+   ```sh
+   gh workflow run load-staging.yml -f poll-minutes=15
+   ```
+
+   The job takes about 16 minutes with the defaults, or about 21 with 15 minutes of checking, a minute or two of which is starting up, and loads no pages. It starts the moderators, waits until they're listening, runs k6, then waits for the moderators' report, which comes about 90 seconds after the last question arrives (k6 spreads the questions over a minute, so a small run's can come 30 seconds apart). The scale must stay below 1.999, because a moderator's read stops at 1,000 questions. Its log (`gh run view --log`) shows, in order: the moderators' clock offset and "Listening", k6's summary with `questions_accepted` and PASS or FAIL, the moderators' times with PASS or FAIL, and whether the moderators found as many questions as k6 confirmed. The job fails if any of the three fails.
 
    Only from a connection that can hold the hall, the test can run on this computer instead, which also allows page loads. Start listening as the moderators and wait for "Listening":
 
@@ -121,6 +127,7 @@ Then run the check and cleanup as above. On 17 December 2026 this passed: 6 of 6
 - **Questions refused as too many (`accepted` fails) with the per-address limit on:** the limit would block a full hall. Turn it off ([setup.md](setup.md#6-per-address-limit)) and record that.
 - **"Docker's clock is … off", "Couldn't confirm that Docker's clock…" or "Docker's clock runs ahead":** restart Docker (for Colima, `colima restart`) and run again.
 - **`dropped_iterations` fails:** k6 skipped some of the burst's questions because every simulated device was still busy, so the hall's burst wasn't sent in full. Note how long questions took (`http_req_duration{name:submit_question}`) and run again; if it repeats, the replies are too slow for the burst and that is the finding.
+- **`lecture-found`, `http_req_failed` and the page requests' p95 fail together, with "request timeout" in the log:** the database stopped answering in time, as on 21 December 2026. Look at staging's memory, swap and CPU graphs in the Supabase dashboard for the minutes of the run, and record them. The choices are the ones in the next item.
 - **Questions slower than 2 seconds to appear, or never appearing:** compare with the live signal's times. A slow signal means live updates can't keep up; fast signals with slow list reads mean the database can't. Record the numbers. On the Free plan the database server can't be made bigger without paying, so the choice goes back to the product owner: paid plans for December, or the attendee page checking for an open lecture less often, which lightens the database's load.
 - **Stored count differs from what k6 confirmed, or duplicates:** a question was stored without its confirmation, or the reverse. Don't go live until it's understood.
 - **The moderators found a different number of questions from what k6 confirmed** (the workflow's last step): a question was stored that a moderator can't see, or a confirmation was lost. Step 3's stored count shows which side is wrong. Don't go live until it's understood.
@@ -144,8 +151,18 @@ Filled in at H7, including the Supabase egress the run used.
 - k6 passed. All 500 questions were confirmed and stored, 50 of them sent twice and none stored twice, and no burst question was skipped. 1 request of 49,080 failed (a lecture look-up). The attendees' requests, lecture look-ups and questions together, took 111 ms at the median and 154 ms at p95 for the whole run, burst included.
 - All 500 questions reached all 5 moderators' lists, but 95% took up to 2,482 ms against the 2,000 ms bar (median 672 ms, slowest 4,700 ms). From storing to the list, on the database's own clock, they took 605 ms at the median and 2,364 ms at p95, so the time was spent after each question was stored: the live signal reached this computer in 223 ms at the median and 1,040 ms at p95, and the list reload after it took the rest.
 - Both the signal and the list reloads end at this computer's connection, while the database answered the runner within 154 ms at p95 throughout. This run therefore can't tell whether staging or the connection made the moderators late.
-- k6 received 38 MB in 12 minutes, about 3 KB per attendee a minute: about 0.2 GB for each hour that a full hall of 1,100 keeps the page open. The figure from Supabase's Usage page is still to be added once it has updated.
+- k6 received 38 MB in 12 minutes, about 3 KB per attendee a minute: about 0.2 GB for each hour that a full hall of 1,100 keeps the page open. Supabase's Usage page later showed about 60 MB of data out for the day, which covers this run and a small one.
+
+**21 December 2026, third attempt: the moderators passed, the attendees failed.** The attendees and the moderators ran together on a GitHub runner ([run 50903836524](https://github.com/devProMaleek/majlis-qa/actions/runs/50903836524), `main` at `1c15446`) with no page loads, and each attendee checked every 15 seconds. The runner's clock was 1 ms behind `time.google.com`.
+
+- The burst passed. All 500 questions were confirmed and stored, 50 of them sent twice and none stored twice, and no burst question was skipped.
+- The moderators passed. All 500 questions reached all 5 lists, 95% within 600 ms of being sent.
+- The attendees' lecture checks failed. For about 9 minutes staging answered steadily, about 73 requests a second once the hall was full. Then it nearly stopped answering until the end of the run: 1,073 of 40,187 requests failed (2.67%), every one a lecture check that got no reply within 60 seconds, and 95% of page requests took up to 36.2 seconds. Supabase sent no error replies. The burst comes early in the run, so sending questions during such a stall is untested.
+- Staging's graphs showed memory use and swap jumping at about the time of the stall, swap to 325 to 400 MB on a server with 0.5 GB of memory, while the CPU was about half idle. Running out of memory is therefore the likely cause, but it isn't proven, and what used the memory isn't known. Supabase's status page showed no matching incident.
+- The same load passed on 17 December, so it is at the limit of what this server can carry. On 22 December the product owner chose to halve the checks, to one every 30 seconds, and test again before considering a paid plan.
+- k6 received 31 MB. The figure from Supabase's Usage page is still to be added.
 
 | Date | Supabase and Vercel plans | Per-address limit | Confirmed / stored | In a moderator's list p50 / p95 / max | Live signal p95 | Page requests p95 | Failed requests | Page usable (median) | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 17 Dec 2026 | Free, Hobby | Off | 500 / 500 | 672 / 2,482 / 4,700 ms | 1,040 ms | 154 ms (lecture look-ups; no page loads) | 1 of 49,080 | Not timed (step 4 at H8) | FAIL: moderators' p95 over 2,000 ms, measured over an unsteady home connection |
+| 21 Dec 2026 | Free, Hobby | Off | 500 / 500 | 359 / 600 / 824 ms | 155 ms | 36.2 s (lecture checks; no page loads) | 1,073 of 40,187 | Not timed (step 4 at H8) | FAIL: staging nearly stopped answering lecture checks after about 9 minutes |
