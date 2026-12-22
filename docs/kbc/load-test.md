@@ -29,7 +29,7 @@ Phones ask `/api/lecture/<organisation>/<event>` on the app's own site which lec
 - **How often a phone asks:** every 30 seconds while it waits for a lecture and every 2 minutes while one is open, only while the page is on screen, and at once when the attendee returns to the page or comes back online.
 - **What attendees notice:** a phone that is waiting shows a newly opened lecture within about a minute. A phone still showing the last lecture can take up to about two and a half minutes to show the next. Questions are safe meanwhile: the database refuses one sent to a closed lecture, and the page then checks at once, keeps the text and offers to send it to the lecture now open.
 - **An old answer can't reopen a closed lecture.** After such a refusal, if the shared answer still says that lecture is open, the phone asks the database itself.
-- **Vercel's allowance:** 1,000,000 requests in any 30 days on Hobby, answers it has kept included; going over can pause the site. If all 1,100 phones kept the page on screen for three days of 7 hours, that would be about 2.8 million checks at one every 30 seconds, and about 700,000 at one every 2 minutes. The real figure lies between, depending on how long no lecture is open, and is lower because phones lock. Vercel's Usage page showed 19,100 used on 22 December 2026. Look at it after each KBC day; if it passes 600,000 with a day to go, show the QR code only near question time.
+- **Vercel's allowance:** 1,000,000 requests in any 30 days on Hobby, answers it has kept included; going over can pause the site. If all 1,100 phones kept the page on screen for three days of 7 hours, that would be about 2.8 million checks at one every 30 seconds, and about 700,000 at one every 2 minutes. The real figure lies between, depending on how long no lecture is open, and is lower because phones lock. Vercel's Usage page showed 19,100 used on 22 December 2026. Look at it after each KBC day; if it passes 600,000 with a day to go, show the QR code and the short address (majlis-qa.vercel.app/kbc) only near question time, and ask attendees to close the page once questions close. Hiding them alone isn't enough: a page that is already open keeps asking while it's on screen.
 
 ## Before starting
 
@@ -76,17 +76,16 @@ Phones ask `/api/lecture/<organisation>/<event>` on the app's own site which lec
 
    The job takes about 16 minutes with the defaults, or about 21 with 15 minutes of the full hall, a minute or two of which is starting up, and loads no pages. It starts the moderators, waits until they're listening, runs k6, then waits for the moderators' report, which comes about 90 seconds after the last question arrives (k6 spreads the questions over a minute, so a small run's can come 30 seconds apart). The scale must stay below 1.999, because a moderator's read stops at 1,000 questions. Its log (`gh run view --log`) shows, in order: the moderators' clock offset and "Listening", k6's summary with `questions_accepted` and PASS or FAIL, the moderators' times with PASS or FAIL, and whether the moderators found as many questions as k6 confirmed. The job fails if any of the three fails.
 
-   Only from a connection that can hold the hall, the test can run on this computer instead, which also allows page loads. Start listening as the moderators and wait for "Listening":
+   Only from a connection that can hold the hall, the test can run on this computer instead. Start listening as the moderators and wait for "Listening":
 
    ```sh
    npm run load:latency -- --session a4000000-0000-4000-8000-000000000004
    ```
 
-   Then start the attendees from a second terminal. With a bypass token, type it at the hidden prompt so it stays out of the shell history:
+   Then start the attendees from a second terminal:
 
    ```sh
-   read -rs LOAD_BYPASS_TOKEN && export LOAD_BYPASS_TOKEN
-   npm run load:attendee -- --session a4000000-0000-4000-8000-000000000004 --org dcl --event moderator-practice --page-url https://majlis-qa-git-<branch>-devpromaleeks-projects.vercel.app/e/dcl/moderator-practice
+   npm run load:attendee -- --session a4000000-0000-4000-8000-000000000004 --org dcl --event moderator-practice
    ```
 
    This takes about 13 minutes. The first terminal reports about 20 seconds after the last question arrives.
@@ -97,9 +96,10 @@ Phones ask `/api/lecture/<organisation>/<event>` on the app's own site which lec
    npm run load:latency -- --session a4000000-0000-4000-8000-000000000004 --check --expect <questions_accepted> --cleanup
    ```
 
-4. Time the page on a slow phone connection, 5 runs with an empty cache:
+4. Time the page on a slow phone connection, 5 runs with an empty cache. On a preview this needs a bypass token: type it at the hidden prompt so it stays out of the shell history.
 
    ```sh
+   read -rs LOAD_BYPASS_TOKEN && export LOAD_BYPASS_TOKEN
    npm run load:page -- https://majlis-qa-git-<branch>-devpromaleeks-projects.vercel.app/e/dcl/moderator-practice
    ```
 
@@ -139,7 +139,7 @@ On 22 December 2026, with the shared lecture check, it passed again: 5 of 5 ques
 ## When a check fails
 
 - **`lecture-found` fails:** the practice lecture isn't open. Reopen it as the database owner: `update public.lecture_sessions set status = 'open' where id = 'a4000000-0000-4000-8000-000000000004';`.
-- **`page-opens` or `event-page` fails:** if the replies are 403 or 429, Vercel's firewall is limiting a single source address, not the app: note it and rerun without `--page-url`. Otherwise check the address and the bypass token.
+- **`page-opens` or `event-page` fails:** these run only with `--page-url`, which is for the small local run. Check the address, and that the production build is being served on it.
 - **Questions refused as too many (`accepted` fails) with the per-address limit on:** the limit would block a full hall. Turn it off ([setup.md](setup.md#6-per-address-limit)) and record that.
 - **"Docker's clock is … off", "Couldn't confirm that Docker's clock…" or "Docker's clock runs ahead":** restart Docker (for Colima, `colima restart`) and run again.
 - **`dropped_iterations` fails:** k6 skipped some requests because every simulated device was still busy, so the load wasn't sent in full. Note how long questions took (`http_req_duration{name:submit_question}`) and run again; if it repeats, the replies are too slow for the burst and that is the finding.
