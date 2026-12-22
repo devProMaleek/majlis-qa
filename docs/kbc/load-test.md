@@ -70,7 +70,7 @@ Phones ask `/api/lecture/<organisation>/<event>` on the app's own site which lec
    gh workflow run load-staging.yml -f poll-minutes=15
    ```
 
-   On the Free plan, restart staging in the Supabase dashboard a few minutes before, and record its memory and swap before and after the restart: on 22 December 2026 it was already short of memory when the test began. Whether a restart clears that hasn't been confirmed yet.
+   On the Free plan, restart staging in the Supabase dashboard a few minutes before, and record its memory and swap before and after the restart: on 22 December 2026 it was already short of memory when the test began. A restart clears most of it: before the run that passed that afternoon, swap fell from 532 MB to 166 MB. Wait until the processor is mostly idle again, about 3 minutes.
 
    Both commands test `main`. To test a branch before merging it, add `--ref <branch>`.
 
@@ -189,8 +189,18 @@ Filled in at H7, including the Supabase egress the run used.
 - A paid plan isn't affordable, so on the same day the product owner chose to have Vercel answer the phones instead ([Shared lecture check](#shared-lecture-check)). The next run tests that.
 - Supabase's Usage page showed 0.13 GB of data out for the billing cycle from 29 November, before this run's data was counted, against an allowance of 5 GB. Data use isn't the limit.
 
+**22 December 2026, fifth attempt, with the shared lecture check: passed.** The full test from the `perf/attendee-check-30s` branch at `b8be1d9`, with 15 minutes of the full hall, about 4 minutes after restarting staging ([run 51102893705](https://github.com/devProMaleek/majlis-qa/actions/runs/51102893705)). The runner's clock was 1 ms behind the time server.
+
+- All 2,164 requests were answered, and none was skipped. Lecture look-ups took 394 ms at p95 and 2.8 s at most.
+- k6 confirmed 501 questions and 501 were stored, none twice. All were then deleted.
+- Every question reached all 5 moderators' lists (2,505 of 2,505), within 1,394 ms of being sent at p95 and 5.4 s at most.
+- The restart took swap from 532 MB to 166 MB and committed memory from 1.41 GB to 1.05 GB, of a limit of 1.4 GB. Swap rose to about 280 MB during the questions and then held steady, with the processor about 98% idle.
+- Both things changed at once, the lighter load and the restart, so the run doesn't show that either is enough alone. KBC uses both: the runbook has the admin restart production each morning.
+- It doesn't cover a full hall asking Vercel at once (see Not simulated, above), or a whole day without a restart. A single browser on the branch's preview did get Vercel's kept answers, renewed after about 10 seconds.
+
 | Date | Supabase and Vercel plans | Per-address limit | Confirmed / stored | In a moderator's list p50 / p95 / max | Live signal p95 | Page requests p95 | Failed requests | Page usable (median) | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 17 Dec 2026 | Free, Hobby | Off | 500 / 500 | 672 / 2,482 / 4,700 ms | 1,040 ms | 154 ms (lecture look-ups; no page loads) | 1 of 49,080 | Not timed (step 4 at H8) | FAIL: moderators' p95 over 2,000 ms, measured over an unsteady home connection |
 | 21 Dec 2026 | Free, Hobby | Off | 500 / 500 | 359 / 600 / 824 ms | 155 ms | 36.2 s (lecture checks; no page loads) | 1,073 of 40,187 | Not timed (step 4 at H8) | FAIL: staging nearly stopped answering lecture checks after about 9 minutes |
 | 22 Dec 2026 | Free, Hobby | Off | 281 / 370 | No report | No report | 60 s (lecture checks; no page loads) | 5,071 of 17,472 | Not timed (step 4 at H8) | FAIL: staging stalled after about 2 and a half minutes, short of memory |
+| 22 Dec 2026, after the restart | Free, Hobby | Off | 501 / 501 | 381 / 1,394 / 5,357 ms | 669 ms | 394 ms (lecture look-ups; no page loads) | 0 of 2,164 | Not timed (step 4 at H8) | PASS, with the shared lecture check |
