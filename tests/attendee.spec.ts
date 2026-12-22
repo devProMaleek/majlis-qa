@@ -67,7 +67,10 @@ const sentMessage = "Question sent. Only the moderators will see it.";
 // After a lost reply the phone cannot know whether the question was stored.
 const unconfirmedMessage =
   "We couldn't confirm that your question was sent. It's saved on this device. Tap Try again to check.";
-const stateRoute = "**/rest/v1/rpc/attendee_event_state";
+// The page asks this site which lecture is open. Only to check an answer that
+// may be out of date does it ask the database itself.
+const stateRoute = "**/api/lecture/**";
+const directStateRoute = "**/rest/v1/rpc/attendee_event_state";
 
 async function storedDraft(page: Page) {
   return page.evaluate(() => {
@@ -707,6 +710,114 @@ test("a saved draft stays visible and sendable while the lecture cannot be check
     ]),
   );
   expect(stored.rows).toEqual([{ count: 1 }]);
+});
+
+// Opens an event with the page's clock stopped, then counts its checks while
+// the test moves the clock on, half a minute at a time.
+async function checksInFourMinutes(page: Page, path: string, ready: string) {
+  // Counted inside the page, because Playwright can report a request a moment
+  // after it starts, too late for the waits below to see it.
+  await page.addInitScript(() => {
+    const counts = { shared: 0, direct: 0, unanswered: 0 };
+    const send = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes("/rpc/attendee_event_state")) counts.direct += 1;
+      if (!url.includes("/api/lecture/")) return send(input, init);
+      counts.shared += 1;
+      counts.unanswered += 1;
+      try {
+        return await send(input, init);
+      } finally {
+        counts.unanswered -= 1;
+      }
+    };
+    Object.assign(window, { lectureChecks: counts });
+  });
+  const counts = () =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            lectureChecks: { shared: number; direct: number; unanswered: number };
+          }
+        ).lectureChecks,
+    );
+  // The page's clock is stopped before it loads, so a slow load can't start a
+  // check or time one out. The page needs a few ticks before it appears.
+  const start = new Date("2026-12-25T09:00:00Z").getTime();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 1_000);
+  await page.goto(path);
+  await expect(async () => {
+    await page.clock.runFor(100);
+    await expect(page.getByText(ready, { exact: true })).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 20_000 });
+  const whenOpened = await counts();
+  expect(whenOpened.shared).toBe(1);
+  for (let step = 0; step < 8; step += 1) {
+    await page.clock.runFor(30_000);
+    // Let a check that has just started finish before the next is due.
+    await expect.poll(async () => (await counts()).unanswered).toBe(0);
+  }
+  const after = await counts();
+  expect(after.direct).toBe(0);
+  return after.shared - whenOpened.shared;
+}
+
+// docs/kbc/load-test.md works out Vercel's monthly requests from these rates.
+test("checks every 30 seconds while waiting for a lecture", async ({ page }) => {
+  expect(
+    await checksInFourMinutes(
+      page,
+      "/e/dcl/closed-practice",
+      "Questions are closed right now.",
+    ),
+  ).toBe(8);
+});
+
+test("checks every 2 minutes while a lecture is open", async ({ page }) => {
+  expect(
+    await checksInFourMinutes(page, eventPage, "Understanding Our Deen"),
+  ).toBe(2);
+});
+
+test("an out-of-date answer can't reopen a lecture the server said had closed", async ({
+  page,
+}) => {
+  await withOwnLecture(async (lecture) => {
+    await openEvent(page, lecture.path);
+    await expect(page.getByText(lecture.title, { exact: true })).toBeVisible();
+    const saved = await page.evaluate(async (path) => {
+      const reply = await fetch(path.replace("/e/", "/api/lecture/"));
+      return reply.text();
+    }, lecture.path);
+    expect(JSON.parse(saved).session.id).toBe(lecture.id);
+    // The lecture closes, but the saved answer still says it is open.
+    await setLectureStatus(lecture.id, "closed");
+    await page.route(stateRoute, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: saved }),
+    );
+    const body = uniqueQuestion();
+    const confirmed = page.waitForResponse(directStateRoute);
+    await sendQuestion(page, body);
+    await confirmed;
+    const closedMessage = `'${lecture.title}' has closed, so your question wasn't sent. It's saved on this device.`;
+    await expect(page.getByText(closedMessage)).toBeVisible();
+    await expect(page.getByText("Questions closed", { exact: true })).toBeVisible();
+    // Nor after a reload.
+    const confirmedAgain = page.waitForResponse(directStateRoute);
+    await page.reload();
+    await confirmedAgain;
+    await expect(page.getByText(closedMessage)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send question" })).toBeDisabled();
+    // Once it really reopens, the same answer is right again.
+    await setLectureStatus(lecture.id, "open");
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.getByText("Questions open", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send question" })).toBeEnabled();
+    expect(await storedCount(body)).toBe(0);
+  });
 });
 
 test("a published event with nothing open shows the closed state", async ({
