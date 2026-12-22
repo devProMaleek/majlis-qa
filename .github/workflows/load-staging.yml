@@ -2,8 +2,9 @@
 #
 # One run measures both halves of docs/kbc/load-test.md on the same GitHub
 # runner, so they share one network and one clock: five moderator listeners
-# start first, then 1,100 simulated phones (k6), each with its own connection,
-# which a home connection couldn't hold on 16 December 2026. The run then
+# start first, then k6 sends what a full hall of 1,100 phones asks of the
+# database, which a home connection couldn't hold on 16 December 2026 (when
+# each phone still asked it directly). The run then
 # checks that the moderators found as many questions as k6 confirmed. The
 # stored-count check and the cleanup need the database, so they stay on the
 # operator's computer, as the guide describes.
@@ -35,7 +36,7 @@ on:
         description: Share of the full hall, 1 for 1,100 attendees (below 1.999)
         default: "1"
       poll-minutes:
-        description: Minutes each attendee keeps checking for the open lecture (1 to 15)
+        description: Minutes the full hall stays on the page (1 to 15)
         default: "10"
 
 permissions:
