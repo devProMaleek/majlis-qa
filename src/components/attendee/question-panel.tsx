@@ -25,6 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   fetchEventState,
+  fetchSharedEventState,
   submitQuestion,
   type EventState,
 } from "@/lib/attendee/api";
@@ -49,9 +50,12 @@ import { createPublicSupabaseClient } from "@/lib/supabase/public";
 // Attendees never use Realtime (1,000+ phones would exceed its connection
 // limits), so the page asks for the open lecture on this interval while it is
 // visible, and again whenever the phone comes back to it or back online.
-// The load test's attendees wait as long: change both together
-// (scripts/load/attendee-load.js).
+// While a lecture is open there is less to learn (the database refuses a
+// question once it closes), so only every fourth of these checks is made, to
+// stay within Vercel's free requests: see docs/kbc/load-test.md before
+// changing either number.
 const POLL_INTERVAL_MS = 30_000;
+const INTERVALS_WHILE_OPEN = 4;
 
 type Lecture = NonNullable<EventState["session"]>;
 type LectureState =
@@ -110,6 +114,8 @@ export function AttendeeQuestionPanel({
   // Counts lecture checks as they start, so a reply can tell which checks
   // began after it.
   const checksRef = useRef(0);
+  // closedLecture's session, for checks to read when their answer arrives.
+  const closedSessionRef = useRef<string | null>(null);
   const wasSent = useRef(false);
 
   const online = useSyncExternalStore(
@@ -142,6 +148,7 @@ export function AttendeeQuestionPanel({
   });
   const closedSessionId = closedLecture?.sessionId ?? null;
   useEffect(() => {
+    closedSessionRef.current = closedSessionId;
     saveClosedLecture(browserStorage(), event.id, closedSessionId);
   }, [event.id, closedSessionId]);
 
@@ -154,7 +161,10 @@ export function AttendeeQuestionPanel({
     let stopped = false;
     let running = false;
     let again = false;
+    let openSessionId: string | null = null;
+    let intervals = 0;
     const refresh = async () => {
+      intervals = 0;
       if (running) {
         again = true;
         return;
@@ -165,11 +175,16 @@ export function AttendeeQuestionPanel({
           again = false;
           const check = ++checksRef.current;
           try {
-            const state = await fetchEventState(
-              (clientRef.current ??= createPublicSupabaseClient()),
-              organisationSlug,
-              eventSlug,
-            );
+            let state = await fetchSharedEventState(organisationSlug, eventSlug);
+            // The shared answer may have been saved before the database said
+            // this lecture had closed, so only the database can reopen it.
+            if (state?.session && state.session.id === closedSessionRef.current)
+              state = await fetchEventState(
+                (clientRef.current ??= createPublicSupabaseClient()),
+                organisationSlug,
+                eventSlug,
+              );
+            openSessionId = state?.session?.id ?? null;
             // An event unpublished while the page is open accepts nothing.
             if (!stopped) {
               setLecture({ kind: "ready", open: state?.session ?? null });
@@ -196,9 +211,15 @@ export function AttendeeQuestionPanel({
     const refreshIfVisible = () => {
       if (document.visibilityState === "visible") void refresh();
     };
+    const onInterval = () => {
+      intervals += 1;
+      const waiting =
+        openSessionId === null || openSessionId === closedSessionRef.current;
+      if (waiting || intervals >= INTERVALS_WHILE_OPEN) refreshIfVisible();
+    };
     refreshRef.current = () => void refresh();
     void refresh();
-    const timer = window.setInterval(refreshIfVisible, POLL_INTERVAL_MS);
+    const timer = window.setInterval(onInterval, POLL_INTERVAL_MS);
     document.addEventListener("visibilitychange", refreshIfVisible);
     window.addEventListener("online", refreshIfVisible);
     return () => {
@@ -304,6 +325,7 @@ export function AttendeeQuestionPanel({
       keep({ ...attempt, submissionId: null, attemptedBody: null });
       // The closed message follows the lecture's state, so it goes once a
       // later check shows the lecture open again.
+      closedSessionRef.current = attempt.sessionId;
       setClosedLecture({
         sessionId: attempt.sessionId,
         afterCheck: checksRef.current,

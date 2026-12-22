@@ -4,18 +4,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AttendeeHeader } from "@/components/attendee/attendee-header";
 import { AttendeeQuestionPanel } from "@/components/attendee/question-panel";
-import { fetchEventState } from "@/lib/attendee/api";
+import { fetchEventState, isEventAddress } from "@/lib/attendee/api";
 import { createPublicSupabaseClient } from "@/lib/supabase/public";
 
 export const metadata: Metadata = { title: "Ask the lecturer" };
 
 type EventParams = { organisationSlug: string; eventSlug: string };
-
-// The database's own slug rules; anything else cannot name an event, so it is
-// refused without a lookup (or a cache entry).
-const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const isSlug = (value: string, maxLength: number) =>
-  value.length <= maxLength && slugPattern.test(value);
 
 // Only the event is cached, never its open lecture: the panel asks for that
 // itself, so a cached page can't show a lecture that has since closed. A
@@ -33,7 +27,7 @@ async function findPublishedEvent(organisationSlug: string, eventSlug: string) {
 
 async function EventContent({ params }: { params: Promise<EventParams> }) {
   const { organisationSlug, eventSlug } = await params;
-  if (!isSlug(organisationSlug, 80) || !isSlug(eventSlug, 100)) notFound();
+  if (!isEventAddress(organisationSlug, eventSlug)) notFound();
   const event = await findPublishedEvent(organisationSlug, eventSlug);
   if (!event) notFound();
   return (

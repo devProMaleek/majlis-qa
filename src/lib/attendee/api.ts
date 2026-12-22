@@ -29,6 +29,24 @@ const eventStateSchema = z.object({
     .nullable(),
 });
 
+// EventState as this site's own lecture check sends it.
+const sharedEventStateSchema = z
+  .object({
+    event: z.object({ id: z.uuid(), name: z.string(), description: z.string() }),
+    session: z
+      .object({ id: z.uuid(), title: z.string(), lecturerName: z.string().nullable() })
+      .nullable(),
+  })
+  .nullable();
+
+// The database's own slug rules; anything else cannot name an event, so it is
+// refused without a lookup (or a cache entry).
+const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const isSlug = (value: string, maxLength: number) =>
+  value.length <= maxLength && slugPattern.test(value);
+export const isEventAddress = (organisationSlug: string, eventSlug: string) =>
+  isSlug(organisationSlug, 80) && isSlug(eventSlug, 100);
+
 const shortCodeTargetSchema = z.object({
   organisation_slug: z.string(),
   event_slug: z.string(),
@@ -57,8 +75,8 @@ async function withTimeout<T>(
   }
 }
 
-// The published event and its open lecture, or null when no published event
-// has these slugs. Any failure throws, so a caller never mistakes a dropped
+// The published event and its open lecture, straight from the database, or null
+// when no published event has these slugs. Any failure throws, so a caller never mistakes a dropped
 // connection for "not found" or "closed".
 export async function fetchEventState(
   client: Client,
@@ -85,6 +103,23 @@ export async function fetchEventState(
       lecturerName: session.lecturer_name,
     },
   };
+}
+
+// The same answer from this site's shared check (src/app/api/lecture), which
+// Vercel keeps for a few seconds so that a full hall doesn't reach the
+// database. It can therefore be slightly out of date. Any failure throws.
+export async function fetchSharedEventState(
+  organisationSlug: string,
+  eventSlug: string,
+  { timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {},
+): Promise<EventState | null> {
+  return withTimeout(timeoutMs, async (signal) => {
+    const response = await fetch(`/api/lecture/${organisationSlug}/${eventSlug}`, {
+      signal,
+    });
+    if (!response.ok) throw new Error(`Lecture check failed (${response.status}).`);
+    return sharedEventStateSchema.parse(await response.json());
+  });
 }
 
 // The event a short typed address (such as "practice") points to, or null when
