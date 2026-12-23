@@ -66,7 +66,7 @@ If several attendees see "You've sent several questions in the last few minutes"
 
 The admin makes the call, closes the open lecture so no question arrives unseen, and notes the time and reason. Moderators carry on from paper. Go back to Majlis Q&A only at the start of a later lecture.
 
-## Rehearsal checklist (21 December, hosted checkpoint H8)
+## Rehearsal checklist (before 25 December, hosted checkpoint H8)
 
 On production, with the `kbc-rehearsal` event from [setup.md](setup.md#5-rehearsal) and real phones, iPhones included:
 
