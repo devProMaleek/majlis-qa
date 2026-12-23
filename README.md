@@ -1,10 +1,10 @@
 # Majlis Q&A
 
-A question-submission platform for Islamic lectures, built with Next.js and Supabase. It is early in development: staff sign-in and the multi-tenant database with its access rules are real; the attendee, moderator and admin screens are still design previews. See [current status](docs/status.md) for what works, the environments, completed milestones and open follow-ups.
+A question-submission platform for Islamic lectures, built with Next.js and Supabase. It is early in development: staff sign-in, the attendee question page, the moderator screen and the multi-tenant database with its access rules are real; the admin screens are still design previews. See [current status](docs/status.md) for what works, the environments, completed milestones and open follow-ups.
 
-**Attendee and `/preview` screens use invented sample content and do not accept questions or perform staff mutations.** The public event URL (`/e/dcl/kbc-2026`, and `/`, which redirects to it) serves a non-functional preview, so do not publish a QR code for it. `/auth/sign-in` and `/staff` use real Supabase Auth, current database memberships and RLS. Preview navigation is not an account role switch.
+**The `/preview` screens use invented sample content and do not accept questions or perform staff mutations.** The public event URL (`/e/dcl/kbc-2026`) has no published event in production yet, so do not publish a QR code for it. `/auth/sign-in` and `/staff` use real Supabase Auth, current database memberships and RLS. Preview navigation is not an account role switch.
 
-Vercel deploys `main` to production and every branch to a preview, all behind Vercel Authentication. The production Supabase database is migrated, its Auth settings are applied and the first organisation admin can sign in. Preview builds use a separate staging Supabase project, where the access controls have been verified. See the [deployment notes](docs/deployment.md).
+Vercel deploys `main` to production, which is public, and every branch to a preview behind Vercel Authentication. The production Supabase database is migrated, its Auth settings are applied and the first organisation admin can sign in. Preview builds use a separate staging Supabase project, where the access controls have been verified. See the [deployment notes](docs/deployment.md).
 
 The approved [product requirements (PRD v1.0)](docs/PRD.md) are the authoritative specification. The [PRD gap analysis](docs/prd-gap-analysis.md) records where the current implementation differs from them.
 
@@ -54,7 +54,7 @@ The same backend suite can run against the hosted staging Supabase project with 
 
 CI uses no secrets and never reaches a hosted project. The staging suite stays manual. [Current status](docs/status.md#tests-and-ci) lists what CI does not cover yet.
 
-Automated accessibility and viewport checks do not replace real-device, Safari/Firefox or assistive-technology testing. Anonymous submission, idempotency, offline/recovery and load tests remain future work.
+Automated accessibility and viewport checks do not replace real-device, Safari/Firefox or assistive-technology testing. Anonymous submission, safe retries and offline recovery have automated tests; load tests run by hand against staging ([load test](docs/kbc/load-test.md)).
 
 ## Structure
 
