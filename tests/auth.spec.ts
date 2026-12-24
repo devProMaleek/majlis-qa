@@ -74,6 +74,8 @@ test("admin sign-in persists on reload, scopes membership and signs out", async 
   await expect(
     page.getByRole("heading", { name: "Other Test Organisation", exact: true }),
   ).toHaveCount(0);
+  // The staff page must not lead to the sample screens under /preview.
+  await expect(page.locator('a[href^="/preview"]')).toHaveCount(0);
   const response = await page.reload();
   expect(response?.headers()["cache-control"]).toContain("no-store");
   await expect(
