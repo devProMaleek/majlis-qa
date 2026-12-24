@@ -140,7 +140,9 @@ export function LiveQuestionCard({
   );
 }
 
-// The open question on a laptop (FINAL 12:136).
+// The open question on a laptop (FINAL 12:136). It stays in view while the list
+// scrolls. One too long for the window scrolls inside the panel with its actions
+// held at the bottom, and is keyed so the next one starts at the top.
 export function QuestionDetail({
   question,
   meta,
@@ -154,8 +156,9 @@ export function QuestionDetail({
 }) {
   return (
     <section
+      key={question?.id}
       aria-label="Question details"
-      className="hidden min-w-0 flex-col gap-[18px] self-start rounded-[14px] border bg-card p-6 lg:flex"
+      className="sticky top-6 hidden max-h-[calc(100dvh-3rem)] min-w-0 flex-col gap-[18px] self-start overflow-y-auto rounded-[14px] border bg-card px-6 pt-6 lg:flex"
     >
       {question && meta ? (
         <>
@@ -175,15 +178,17 @@ export function QuestionDetail({
             Submitted anonymously · Only authorised moderators can view this
             question.
           </p>
-          <QuestionActions
-            question={question}
-            disabled={actionsDisabled}
-            onAction={onAction}
-            wide
-          />
+          <div className="sticky bottom-0 -mt-[18px] bg-card pt-[18px] pb-6">
+            <QuestionActions
+              question={question}
+              disabled={actionsDisabled}
+              onAction={onAction}
+              wide
+            />
+          </div>
         </>
       ) : (
-        <p className="body-copy">Choose a question to see it in full here.</p>
+        <p className="body-copy pb-6">Choose a question to see it in full here.</p>
       )}
     </section>
   );
