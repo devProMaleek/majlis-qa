@@ -758,6 +758,48 @@ async function holdAnswers(page: Page, finish: (route: Route) => Promise<void>) 
   };
 }
 
+test("a laptop keeps the open question and its actions in view down a long list", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Checks the laptop layout.");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const long = (opening: string) =>
+    `${opening} ${"how do we stay patient and grateful in daily life ".repeat(19)}`.trim();
+  const short = Array.from({ length: 12 }, (_, n) => `Short question ${n + 1}.`);
+  await withOwnLecture(
+    [...short, long("First long:"), long("Second long:")],
+    async (path) => {
+      await openModeratorScreen(page, path);
+      await showFilter(page, "Selected");
+      const panel = page.getByRole("region", { name: "Question details" });
+      const expectInView = async (text: string) => {
+        await questionCard(page, text)
+          .getByRole("button", { name: /^Open question/ })
+          .click();
+        await expect(panel.getByText(text)).toBeInViewport();
+        for (const name of ["Mark answered", "Return to queue", "Dismiss"])
+          await expect(
+            panel.getByRole("button", { name, exact: true }),
+          ).toBeInViewport({ ratio: 1 });
+      };
+      await expectInView("Short question 12.");
+
+      // A long question scrolls inside the panel, above its actions, and the
+      // next one starts at the top.
+      await expectInView("First long:");
+      await panel.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      expect(
+        await panel.evaluate((element) => element.scrollTop),
+      ).toBeGreaterThan(0);
+      await expectNoAxeViolations(page);
+      await expectInView("Second long:");
+      expect(await panel.evaluate((element) => element.scrollTop)).toBe(0);
+    },
+  );
+});
+
 test("reading mode starts each question at the top", async ({
   page,
 }, testInfo) => {

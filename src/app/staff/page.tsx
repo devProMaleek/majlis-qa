@@ -127,9 +127,6 @@ async function StaffWorkspace() {
           </section>
         </>
       )}
-      <Link className="review-link w-fit" href="/preview/admin">
-        Open design previews
-      </Link>
     </div>
   );
 }
