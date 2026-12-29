@@ -6,6 +6,15 @@ Templates for setting up KBC 2026 (25 to 27 December 2026) in the database, rehe
 - **On staging,** the review accounts' sample data already has a published `dcl/kbc-2026`. In the staging copy, replace `kbc-2026` with `kbc-2026-staging` and the short code `'kbc'` with `'kbc-staging'` throughout.
 - **Filled copies stay outside this repository.** Moderators' emails and Auth IDs never enter it.
 - **Placeholders** look like `:'moderator_1_email'`. psql fills them from `-v moderator_1_email=…`. The SQL editor doesn't, so in your filled copy replace each one with the quoted value, for example `'name@example.org'`. Write an apostrophe inside a value twice: `'Qur''an and Sunnah'`. A placeholder left in is a syntax error, so a half-filled block never runs.
+- **With the Supabase CLI,** `supabase db query` runs one statement at a time, so the blocks that start with `begin;` don't run as they are. In your filled copy, delete the `begin;` and `commit;` lines, wrap everything that was between them as below, and run the query after `commit;` separately. It still saves everything or nothing. All ten blocks were tried this way on the local stack on 29 December 2026, and KBC 2026 was set up with blocks of this kind ([results](results.md#how-it-was-set-up)).
+
+  ```sql
+  do $kbc$
+  begin
+    -- Everything between begin; and commit;, unchanged, including its own do $$ … $$; check.
+  end $kbc$;
+  ```
+
 - **Each block checks itself.** If anything is wrong it stops with a message saying what, and nothing is saved; fix the copy and run the whole block again. A block that succeeds ends with one query whose result is the thing to read, or says which check to run next, so its outcome shows even where the editor displays only the last statement's result.
 
 ## 0. Before starting

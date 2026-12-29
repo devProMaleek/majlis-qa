@@ -1,5 +1,7 @@
 # KBC 2026 runbook
 
+**KBC 2026 has ended.** [Results](results.md) says what happened and what to change before using this page for another event.
+
 For the KBC team, 25 to 27 December 2026, 9AM to 4PM Lagos time. Paper question slips run alongside Majlis Q&A the whole time. Print this page; write the admin's phone number on the printed copy, not here.
 
 **Admin's phone:** ____________________
@@ -17,7 +19,7 @@ For the KBC team, 25 to 27 December 2026, 9AM to 4PM Lagos time. Paper question 
 
 ## Before each day
 
-- [ ] By 8AM, before anyone signs in, the admin restarts the production project in the Supabase dashboard (`supabase-apricot-grass`, not `majlis-qa-staging`: Project Settings → General → Restart project). The free server fills its memory over time, and a restart clears it. The site can't take questions for a few minutes. It's back when the admin can sign in, choose a lecture under "Your lectures" and see both **Live** and "Last updated" with the current time, and no "Couldn't refresh the list." (don't press "Open questions"). **Live** alone isn't proof, because the list loads separately. Nor is the event page opening: it can open before that.
+- [ ] By 8AM, before anyone signs in, the admin restarts the production project in the Supabase dashboard (`supabase-apricot-grass`, not `majlis-qa-staging`: Project Settings → General → Restart project, then the red **Restart** button in the box that opens). The free server fills its memory over time, and a restart clears it. The site can't take questions for a few minutes. Wait a minute before checking; if the staff page says "Staff access is unavailable", press "Try again". It's back when the admin can sign in, choose a lecture under "Your lectures" and see both **Live** and "Last updated" with the current time, and no "Couldn't refresh the list." (don't press "Open questions"). **Live** alone isn't proof, because the list loads separately. Nor is the event page opening: it can open before that.
 - [ ] Every moderator for the day signs in on their phone, opens their lecture, and sees **Live** at the top. Phones charged; chargers to hand.
 - [ ] The QR code and the short address are ready on the projector or the printed signs. Show them all day, unless a [usage check](#vercel-usage-checks) was over its limit: then show them only near question time.
 - [ ] The admin runs the checks in [setup.md](setup.md#3-checks): every lecture has a moderator, none is open.
@@ -66,7 +68,7 @@ If several attendees see "You've sent several questions in the last few minutes"
 
 The admin makes the call, closes the open lecture so no question arrives unseen, and notes the time and reason. Moderators carry on from paper. Go back to Majlis Q&A only at the start of a later lecture.
 
-## Rehearsal checklist (21 December, hosted checkpoint H8)
+## Rehearsal checklist (before 25 December, hosted checkpoint H8)
 
 On production, with the `kbc-rehearsal` event from [setup.md](setup.md#5-rehearsal) and real phones, iPhones included:
 
