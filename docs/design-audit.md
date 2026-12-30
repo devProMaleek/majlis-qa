@@ -77,7 +77,7 @@ Built to FINAL `12:65` (mobile) and `12:103` (desktop). The FINAL frames show on
 | Detail | Decision |
 | --- | --- |
 | Closed, loading, sending, sent, unsent, offline and rate-limited states are not in the FINAL frames | Closed and sent use the lecture card's style; the other messages appear under the send button. The send button reads "Try again" for a draft whose send was not confirmed, including after a reload. A lost reply says "We couldn't confirm that your question was sent" rather than "wasn't sent", because the question may have been stored. |
-| Button and privacy copy | "Send question" and "Anonymous. Only the moderators see your question. No account needed." replace the frames' "Submit question" and privacy line (PRD wording). |
+| Button and privacy copy | "Send question" and "Anonymous. Only the event team sees your question. No account needed." replace the frames' "Submit question" and privacy line (PRD wording). It said "the moderators" until 30 December 2026, when organisation admins could also download questions. |
 | Lecture details line ("Session 01 · Questions open") | The page has no session number, so it shows the lecturer's name, when set, and "Questions open". |
 | Desktop context text ("KBC 2026 • Public question page") and two subtitles | The event name appears once, beside the brand on desktop and under it on phones; one subtitle (the mobile frame's) at every width. |
 | "Accepting questions" green | Uses the darker success text colour (see "Approved adjustment"); the dot keeps the frame's green. |
@@ -118,6 +118,18 @@ The FINAL moderator frames show neither session controls nor a reading view, onl
 | A question leaving the selected list while it is shown | The question now in its place shows; at the end of the list, the last one. Marking a question answered therefore moves on to the next. Each question starts at the top, whatever the last one was scrolled to. |
 | "Mark answered" failing | Not designed. The message shows above the bottom bar. If the moderator has moved on, or the question has left the list, it names the question by its opening words ("About '<first 60 characters>…':"); it still shows when no selected question is left. While a question waits for its reply, neither reading mode nor the list can act on it, and reading mode marks no other question until the reply arrives. |
 | Screen sleep | The view asks the browser to keep the screen on while it is open, where the browser allows it. |
+
+## Question downloads (30 December 2026)
+
+Neither FINAL admin frame (`12:235`, `12:298`) has a download or export control, so the section uses the staff page's existing cards.
+
+| Detail | Decision |
+| --- | --- |
+| Where it lives | A "Download questions" section on the staff page, under "Your lectures", with one card for each event. Admins and moderators see the same section; the file holds only the lectures each can access. |
+| Button | "Download questions (Excel)", in the outline style so "Moderate" stays the main action. It reads "Preparing file…" and ignores more taps until the file arrives. |
+| Messages | Under the button: "Downloaded. Look in your downloads.", "No questions to download yet.", "You have been signed out. Sign in again to download.", "You no longer have access to this event." and "The file could not be prepared. Check your connection and try again." |
+| Care of the file | One line under the heading: keep it within the event team, and delete it when it is no longer needed. |
+| Times | Shown in the time zone of the device that downloads the file, named in the column heading, because events have no time zone of their own. |
 
 ## Scope boundary
 

@@ -14,6 +14,8 @@ Updated 16 December 2026 in a full refresh against the code, migrations and test
 
 Updated 27 December 2026 after KBC 2026 ([results](kbc/results.md)): the summary, BR-004, FR-QST-001, load, M3 to M7, AC-004 to AC-009 and AC-012 to AC-014. The other rows were not checked again.
 
+Updated 30 December 2026 for question downloads: FR-MOD-016, AC-019, the two staff roles, the data model, the security row and AC-015. The migration is not yet applied to staging or production.
+
 ## Summary
 
 - **Matches the PRD:** the data model's core entities, tenant isolation, one open session per event, the session and question status values, manual session state changes protected against conflicting requests, staff-only question reads, anonymous question submission (confirmed only once stored and safe to retry; its rate limit is partial, see FR-QST-014), moderation with an audit trail and live updates, disabled public sign-up, the visual tokens and Inter typography.
@@ -101,17 +103,18 @@ Updated 27 December 2026 after KBC 2026 ([results](kbc/results.md)): the summary
 | FR-MOD-005, FR-MOD-007 to FR-MOD-010 Select, answer, dismiss, restore, reopen | Met | The screen offers only the section 9 actions for each status, with the section 9 names, and `transition_question` enforces the same table (`moderator.spec.ts`, `moderation.test.ts`). |
 | FR-MOD-014 No silent overwrites | Met | Each action sends the revision the moderator saw; a stale one is refused, the list is refreshed and the screen says another moderator changed the question (`moderator.spec.ts`, `concurrency.test.ts`). |
 | FR-MOD-015 Audit trail | Met | Each status change is recorded in `question_activity` (`moderation.test.ts`). |
+| FR-MOD-016 Download questions | Met locally | The staff page gives one Excel file for each event. `export_event_questions` limits it to the lectures the caller can access and records each download in `question_exports` (`export.test.ts`, `export.spec.ts`). Not yet on staging or production. |
 
 ## Roles and permissions (section 11)
 
 - **Platform administrator:** no role exists. Organisations and admins are provisioned with privileged SQL, and anyone holding database credentials can read questions without restriction or audit. The PRD requires that access to be exceptional, authorised, restricted and audited (section 5.4).
-- **Organisation admin:** can read their organisation's records, create and edit events and sessions, and open or close sessions. Cannot publish, archive, invite or assign without privileged SQL.
-- **Assigned moderator:** can read and moderate the questions of assigned sessions on the moderator screen. Can open and close them on the moderator screen.
+- **Organisation admin:** can read their organisation's records, create and edit events and sessions, open or close sessions, and download an event's questions. Cannot publish, archive, invite or assign without privileged SQL.
+- **Assigned moderator:** can read and moderate the questions of assigned sessions on the moderator screen. Can open and close them on the moderator screen, and download their questions from the staff page.
 - **Attendee:** can read published event metadata and the open session, and send anonymous questions to the open session through `submit_question`, limited per device; cannot read questions.
 
 ## Data model (section 14)
 
-Present: Organisation, Organisation Membership, Event, Lecture Session, Moderator Assignment, Question. Staff profiles are Supabase Auth users; there is no separate profile table. Question Activity and Session Activity record status changes. Missing: **Staff Invitation**.
+Present: Organisation, Organisation Membership, Event, Lecture Session, Moderator Assignment, Question. Staff profiles are Supabase Auth users; there is no separate profile table. Question Activity and Session Activity record status changes, and Question Exports records downloads. Missing: **Staff Invitation**.
 
 ## Interface (section 12)
 
@@ -128,7 +131,7 @@ Present: Organisation, Organisation Membership, Event, Lecture Session, Moderato
 | --- | --- |
 | Performance | Not measured. Production Supabase and staging are in us-east-1; the pilot is in Lagos, and nothing has been measured from Nigerian mobile networks (follow-up F8). |
 | Reliability | The attendee page keeps an unsent draft on the device and retries with the same submission ID. The moderator screen reloads from the database after reconnecting, gives up on a request after 10 seconds, and keeps reading the list every 30 seconds when Realtime cannot connect (`moderator.spec.ts`). Neither has been tried on venue networks. |
-| Security | Authentication, RLS and grants are enforced and tested; SECURITY DEFINER functions are pinned and hidden. The app's browser and server code uses only the publishable key. The Vercel production runtime still holds unused elevated Supabase keys (follow-up F4). No audit trail for administrative actions. |
+| Security | Authentication, RLS and grants are enforced and tested; SECURITY DEFINER functions are pinned and hidden. The app's browser and server code uses only the publishable key. The Vercel production runtime still holds unused elevated Supabase keys (follow-up F4). Question downloads are recorded; other administrative actions have no audit trail. |
 | Privacy | Attendees are anonymous by design. Retention is documented for KBC only: its questions and their activity are deleted with reviewed SQL on or after 26 January 2027, 30 days after the event as section 19 proposes ([kbc/setup.md](kbc/setup.md#7-retention)). Deletion is not automated, and there is no general policy for later events yet. |
 | Accessibility | Axe checks WCAG 2.0, 2.1 and 2.2 A and AA rules on the preview screens, the staff sign-in flow, the staff lecture list, the moderator screen, the home page and the attendee page in each state (open, sent, too short, unsent, offline, rate limited, closed, not found) at four Chromium widths, and the attendee page on WebKit as an iPhone 13. No manual screen-reader or keyboard review recorded for real workflows. |
 | Monitoring | None. The PRD leaves the tool to be chosen (section 15). |
@@ -163,10 +166,11 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | AC-010 Unauthorised users cannot read questions | Met for the Data API (tested); privileged database access is unaudited |
 | AC-011 Moderators reach their session queue | Met (`auth.spec.ts`) |
 | AC-012 to AC-014 Moderation actions, concurrency, reconnection | Met locally (`moderator.spec.ts`: a dropped socket rejoins and signals resume, and the screen catches up after going offline). In production, the rehearsal on 23 December 2026 covered Select, dismiss, mark answered, return to queue and restore, and a question sent while the moderator's phone was locked arrived. There is no record of two moderators acting at once there. Rejoining after the access token expires is not tested. |
-| AC-015 Workflows on mobile widths | Partly (the attendee page, staff sign-in, lecture list and moderator screen are tested at 320, 390, 768 and 1440 px; the admin screens are still previews) |
+| AC-015 Workflows on mobile widths | Partly (the attendee page, staff sign-in, lecture list, question downloads and moderator screen are tested at 320, 390, 768 and 1440 px; the admin screens are still previews) |
 | AC-016 Loading, empty, error, unavailable and offline states | Partly: the attendee page and moderator screen have loading, empty or closed, error and offline states. Browser tests cover the attendee page's closed, not-found, offline, unsent, rate-limited and lecture-check-failed states (`attendee.spec.ts`) and the moderator screen's offline and failed-refresh states (`moderator.spec.ts`). The admin screens are still previews |
 | AC-017 Backend rate limiting | Partly: the database enforces 3 questions per 5 minutes per device ID, including from parallel requests (`submission.test.ts`, `concurrency.test.ts`). The ID comes from the caller, so a script that sends a new one with each question is not limited, and the per-address limit is off until a trusted address header is configured (see FR-QST-014) |
 | AC-018 Security, accessibility and operational readiness checks | Not met (checks not yet agreed) |
+| AC-019 A download holds every question the staff member can access, and no others | Met locally (`export.test.ts` for access, `api.test.ts` for more than 1,000 questions, `export.spec.ts` for the file itself) |
 
 ## KBC pilot deviations (PRD section 21)
 
