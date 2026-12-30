@@ -12,6 +12,7 @@ const lecture = {
   position: 2,
   status: "scheduled" as const,
   revision: 3,
+  eventId: "a3000000-0000-4000-8000-000000000001",
   eventName: "Moderator Practice",
 };
 

@@ -25,6 +25,7 @@ export type ModeratedSession = {
   position: number;
   status: SessionStatus;
   revision: number;
+  eventId: string;
   eventName: string;
 };
 
@@ -35,7 +36,7 @@ type SessionRow = {
   position: number;
   status: SessionStatus;
   revision: number;
-  events: { name: string };
+  events: { id: string; name: string };
 };
 
 const toModeratedSession = (row: SessionRow): ModeratedSession => ({
@@ -45,6 +46,7 @@ const toModeratedSession = (row: SessionRow): ModeratedSession => ({
   position: row.position,
   status: row.status,
   revision: row.revision,
+  eventId: row.events.id,
   eventName: row.events.name,
 });
 
@@ -75,14 +77,14 @@ async function moderatedSessionsFor(
     supabase
       .from("moderator_assignments")
       .select(
-        "lecture_sessions!inner(id,title,lecturer_name,position,status,revision,events!inner(name))",
+        "lecture_sessions!inner(id,title,lecturer_name,position,status,revision,events!inner(id,name))",
       )
       .eq("user_id", userId),
     adminOrganisations.length
       ? supabase
           .from("lecture_sessions")
           .select(
-            "id,title,lecturer_name,position,status,revision,events!inner(name)",
+            "id,title,lecturer_name,position,status,revision,events!inner(id,name)",
           )
           .in("organisation_id", adminOrganisations)
       : Promise.resolve({ data: [], error: null }),
@@ -111,6 +113,20 @@ export async function loadStaffWorkspace() {
   return { email: user.email, memberships, lectures };
 }
 
+/** The events behind a list of lectures, in the order the lectures come. */
+export function eventsOf(lectures: ModeratedSession[]) {
+  const events = new Map<
+    string,
+    { id: string; name: string; lectures: number }
+  >();
+  for (const { eventId, eventName } of lectures) {
+    const event = events.get(eventId);
+    if (event) event.lectures += 1;
+    else events.set(eventId, { id: eventId, name: eventName, lectures: 1 });
+  }
+  return [...events.values()];
+}
+
 export async function loadModeratedSessions(): Promise<ModeratedSession[]> {
   const { supabase, user } = await requireIdentity();
   const memberships = await loadMemberships(supabase, user.id);
@@ -120,13 +136,15 @@ export async function loadModeratedSessions(): Promise<ModeratedSession[]> {
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export const isUuid = (value: string) => uuidPattern.test(value);
+
 /**
  * The moderator route's gate. A malformed ID, or a lecture the user may not
  * moderate, is "not found" before anything about the lecture is read; a
  * publicly open lecture is not enough.
  */
 export async function requireModeratedSession(sessionId: string) {
-  if (!uuidPattern.test(sessionId)) notFound();
+  if (!isUuid(sessionId)) notFound();
   const { supabase, user } = await requireIdentity();
   const allowed = await supabase.rpc("can_moderate_session", {
     target_session_id: sessionId,
@@ -135,7 +153,7 @@ export async function requireModeratedSession(sessionId: string) {
   if (allowed.data !== true) notFound();
   const { data, error } = await supabase
     .from("lecture_sessions")
-    .select("id,title,lecturer_name,position,status,revision,events!inner(name)")
+    .select("id,title,lecturer_name,position,status,revision,events!inner(id,name)")
     .eq("id", sessionId)
     .maybeSingle();
   if (error) throw unavailable();
