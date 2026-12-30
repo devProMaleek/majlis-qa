@@ -104,6 +104,11 @@ test("characters a spreadsheet can't hold are left out, not fatal", async () => 
   assert.equal(rows[1][2], "Beforeafter");
 });
 
+test("a lost character stays visible, as a box", async () => {
+  const rows = await rowsOf([question("What does \ufffd mean?")]);
+  assert.equal(rows[1][2], "What does □ mean?");
+});
+
 test("5,000 long questions fit in one Vercel reply (4.5 MB)", async () => {
   // Varied text, because repeated text would compress far better than real
   // questions do.

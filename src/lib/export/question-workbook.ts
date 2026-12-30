@@ -75,11 +75,20 @@ export function questionFileName(
 // Always text, so a question that starts with "=" doesn't run as a formula and a
 // long number is not rounded. The "@" (Text) format keeps it that way if
 // someone edits the cell in Excel.
+//
+// The package removes "\uFFFD", the mark left where a character was lost before
+// the question reached us, so a box takes its place and the gap still shows.
 function textCell(
   value: string,
   style: { fontWeight?: "bold"; wrap?: boolean } = {},
 ): CellObject {
-  return { ...style, value, type: String, format: "@", alignVertical: "top" };
+  return {
+    ...style,
+    value: value.replaceAll("\uFFFD", "□"),
+    type: String,
+    format: "@",
+    alignVertical: "top",
+  };
 }
 
 /** One sheet with a row for each question, in the order given. */

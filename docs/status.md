@@ -56,7 +56,7 @@ Last updated 30 December 2026. This page describes what exists today. Historical
 
 | Suite | Command | Where it runs |
 | --- | --- | --- |
-| Unit (118 tests) | `npm run test:unit` | Locally and in CI |
+| Unit (119 tests) | `npm run test:unit` | Locally and in CI |
 | Backend (82 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
 | Backend against hosted staging | `npm run test:backend:staging` | By hand only; needs staging credentials (see [staging-tests.md](staging-tests.md)) |
 | KBC load test (k6 attendees, and the time for questions to appear on the moderator screen) | `npm run load:attendee`, `npm run load:latency` | By hand only, on staging, never production; needs staging credentials and Docker (see [kbc/load-test.md](kbc/load-test.md)) |
