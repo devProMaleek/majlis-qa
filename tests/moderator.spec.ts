@@ -67,7 +67,7 @@ async function sendAsAttendee(browser: Browser, ...bodies: string[]) {
       await page.getByRole("textbox", { name: "Your question" }).fill(body);
       await page.getByRole("button", { name: "Send question" }).click();
       await expect(
-        page.getByText("Question sent. Only the moderators will see it.", {
+        page.getByText("Question sent. Only the event team will see it.", {
           exact: true,
         }),
       ).toBeVisible();
@@ -783,6 +783,9 @@ test("a laptop keeps the open question and its actions in view down a long list"
           ).toBeInViewport({ ratio: 1 });
       };
       await expectInView("Short question 12.");
+      await expect(panel).toContainText(
+        "Submitted anonymously · Only the event team can view this question.",
+      );
 
       // A long question scrolls inside the panel, above its actions, and the
       // next one starts at the top.

@@ -47,7 +47,7 @@ export function QuestionFormPreview() {
         </p>
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Anonymous · Private to moderators · No account needed
+        Anonymous · Private to the event team · No account needed
       </p>
     </form>
   );
