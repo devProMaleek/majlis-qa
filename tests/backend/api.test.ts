@@ -40,6 +40,7 @@ test("Data API denies anonymous reads of all private tables", async () => {
     "moderator_assignments",
     "question_activity",
     "session_activity",
+    "question_exports",
   ] as const) {
     const result = await anon.from(table).select("*");
     assert.equal(result.error?.code, "42501");
@@ -411,6 +412,41 @@ test("question signals reach only staff who can access the lecture and carry no 
       "delete from private.submission_attempts a using private.submission_limits l where a.key_hash = sha256(l.hash_salt || convert_to($1,'UTF8'))",
       [device],
     );
+    await db.end();
+  }
+});
+test("an export returns every question, past the Data API's 1,000-row limit", async () => {
+  const db = new Client(config.database);
+  await db.connect();
+  const marker = "Export row limit question ";
+  const removeQuestions = () =>
+    db.query(
+      "delete from public.questions where session_id=$1 and starts_with(body,$2)",
+      [demo.sessionD1, marker],
+    );
+  try {
+    // Left behind if an earlier run lost its connection.
+    await removeQuestions();
+    await db.query(
+      `insert into public.questions (organisation_id,event_id,session_id,submission_id,body)
+       select $1,$2,$3,gen_random_uuid(),$4::text || n from generate_series(1,1001) as n`,
+      [demo.orgA, demo.eventD, demo.sessionD1, marker],
+    );
+    const result = await signedIn.admin.rpc("export_event_questions", {
+      target_event_id: demo.eventD,
+    });
+    assert.ifError(result.error);
+    const file = result.data as { questions: Array<{ body: string }> };
+    assert.equal(
+      file.questions.filter((question) => question.body.startsWith(marker))
+        .length,
+      1001,
+    );
+  } finally {
+    await removeQuestions();
+    await db.query("delete from public.question_exports where event_id=$1", [
+      demo.eventD,
+    ]);
     await db.end();
   }
 });

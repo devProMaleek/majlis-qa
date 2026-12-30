@@ -242,6 +242,45 @@ export type Database = {
           },
         ];
       };
+      question_exports: {
+        Row: {
+          actor_id: string;
+          created_at: string;
+          event_id: string;
+          id: number;
+          organisation_id: string;
+          question_count: number;
+          session_ids: string[];
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id: string;
+          created_at?: string;
+          event_id: string;
+          id?: never;
+          organisation_id: string;
+          question_count: number;
+          session_ids: string[];
+        };
+        Update: {
+          actor_id?: string;
+          created_at?: string;
+          event_id?: string;
+          id?: never;
+          organisation_id?: string;
+          question_count?: number;
+          session_ids?: string[];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "question_exports_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       questions: {
         Row: {
           body: string;
@@ -341,6 +380,10 @@ export type Database = {
       can_moderate_session: {
         Args: { target_session_id: string };
         Returns: boolean;
+      };
+      export_event_questions: {
+        Args: { target_event_id: string };
+        Returns: Json;
       };
       resolve_short_code: { Args: { code: string }; Returns: Json };
       set_session_status: {
