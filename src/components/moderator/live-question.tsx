@@ -175,8 +175,7 @@ export function QuestionDetail({
             {question.body}
           </p>
           <p className="text-[13px] text-muted-foreground">
-            Submitted anonymously · Only authorised moderators can view this
-            question.
+            Submitted anonymously · Only the event team can view this question.
           </p>
           <div className="sticky bottom-0 -mt-[18px] bg-card pt-[18px] pb-6">
             <QuestionActions

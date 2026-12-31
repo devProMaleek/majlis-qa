@@ -45,10 +45,11 @@ export default defineConfig({
       },
     },
     {
-      // Many attendees will be on iPhones, whose browsers all use WebKit.
+      // Many attendees will be on iPhones, whose browsers all use WebKit, and
+      // staff may download questions on one.
       name: "webkit-mobile",
       use: { ...devices["iPhone 13"] },
-      testMatch: /(attendee|axe)\.spec\.ts/,
+      testMatch: /(attendee|axe|export)\.spec\.ts/,
     },
   ],
   webServer: {

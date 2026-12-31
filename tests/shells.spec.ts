@@ -83,6 +83,9 @@ test("attendee form counts text, enforces its preview limit and sends nothing", 
   const question = page.getByRole("textbox", { name: "Your question" });
   await question.fill("A sample question");
   await expect(page.getByText("17 / 1,000 characters")).toBeVisible();
+  await expect(
+    page.getByText("Anonymous · Private to the event team · No account needed"),
+  ).toBeVisible();
   await question.fill("a".repeat(1000));
   await question.press("End");
   await question.press("b");

@@ -214,6 +214,7 @@ Platform administrator access to private question content must not be routine. E
 - Search and filter questions.
 - Select, answer, dismiss, and restore questions.
 - Use a distraction-free reading mode.
+- Download an event's questions as a spreadsheet.
 - Recover safely from connection interruptions.
 
 ### Security and Permissions
@@ -423,6 +424,8 @@ Questions use four statuses:
 
 **FR-MOD-015:** Significant question-status changes must be recorded in an audit trail.
 
+**FR-MOD-016:** Organisation administrators and assigned moderators can download an event's questions as a spreadsheet, limited to the lectures they can access. Each download must be recorded.
+
 # 9. Question Status Transitions
 
 | Current Status | Action | Next Status |
@@ -495,6 +498,7 @@ Each accepted status change must identify the authorised actor and preserve the 
 | Open/close authorised sessions | Restricted | Yes | Yes | No |
 | View private questions | Exceptional audited access | Yes, own organisation | Yes, assigned sessions | No |
 | Moderate questions | Exceptional audited access | Yes, own organisation | Yes, assigned sessions | No |
+| Download private questions | Exceptional audited access | Yes, own organisation | Yes, assigned sessions | No |
 | Submit anonymous questions | Yes | Yes | Yes | Yes |
 
 Permissions must be enforced on the server and database, not merely through hidden interface elements.
@@ -803,6 +807,8 @@ The MVP is ready for a supervised real-world pilot only when all the following c
 
 **AC-018:** The application passes the agreed security, accessibility, and operational readiness checks.
 
+**AC-019:** A downloaded file contains every question from the lectures the staff member can access, and no others.
+
 # 18. Risks and Mitigations
 
 | Risk | Mitigation |
@@ -837,7 +843,7 @@ The Product Owner has approved the following initial defaults for MVP planning. 
 | Multiple halls / parallel sessions | Deferred |
 | Language support | English interface initially; accept Unicode question text |
 | Dark mode | Deferred |
-| Permanent question export | Deferred pending privacy and organiser requirements |
+| Permanent question export | Excel download for organisation administrators and assigned moderators (FR-MOD-016), approved by the Product Owner on 29 December 2026. PDF deferred |
 | Analytics | Minimal operational metrics only |
 
 # 20. Definition of Done
@@ -878,6 +884,8 @@ Engineering implementation choices may be delegated to Claude Code, but major ch
 **PRD v1.0 — Approved**
 
 Approved by the Product Owner as the baseline for Majlis Q&A's initial release.
+
+Changed on 29 December 2026 with the Product Owner's approval: question downloads (FR-MOD-016 and AC-019, with sections 6.1, 11 and 19).
 
 The initial operating defaults in Section 19 are approved for MVP planning and remain subject to validation, testing, and documented change control.
 

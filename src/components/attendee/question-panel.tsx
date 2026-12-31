@@ -408,7 +408,7 @@ export function AttendeeQuestionPanel({
           Ask the lecturer
         </h1>
         <p className="text-sm leading-normal text-muted-foreground sm:text-base">
-          Your question will be shared privately with the event moderators.
+          Your question will be shared privately with the event team.
         </p>
       </div>
 
@@ -486,7 +486,7 @@ export function AttendeeQuestionPanel({
               aria-hidden="true"
               className="mt-0.5 size-5 shrink-0 text-success-foreground"
             />
-            Question sent. Only the moderators will see it.
+            Question sent. Only the event team will see it.
           </p>
           <Button type="button" onClick={() => setSent(false)}>
             Ask another question
@@ -633,7 +633,7 @@ export function AttendeeQuestionPanel({
           unoptimized
           className="hidden shrink-0 sm:block"
         />
-        Anonymous. Only the moderators see your question. No account needed.
+        Anonymous. Only the event team sees your question. No account needed.
       </p>
     </section>
   );

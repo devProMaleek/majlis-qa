@@ -14,13 +14,18 @@ type LectureRow = {
 // A request lost on a poor connection must not leave the button waiting.
 const REQUEST_TIMEOUT_MS = 10_000;
 
-const toLecture = (row: LectureRow, eventName: string): ModeratedSession => ({
+// The event stays as it was: only the lecture is read again.
+const toLecture = (
+  row: LectureRow,
+  { eventId, eventName }: ModeratedSession,
+): ModeratedSession => ({
   id: row.id,
   title: row.title,
   lecturerName: row.lecturer_name,
   position: row.position,
   status: row.status,
   revision: row.revision,
+  eventId,
   eventName,
 });
 
@@ -67,7 +72,7 @@ export async function fetchLecture(
     .eq("id", current.id)
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS))
     .maybeSingle();
-  return error || !data ? null : toLecture(data, current.eventName);
+  return error || !data ? null : toLecture(data, current);
 }
 
 /** Opens or closes questions through the checked database function. */
@@ -88,5 +93,5 @@ export async function changeLectureStatus(
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
   if (error || !data)
     return { ok: false, code: error?.code || null, details: error?.details || null };
-  return { ok: true, lecture: toLecture(data, current.eventName) };
+  return { ok: true, lecture: toLecture(data, current) };
 }

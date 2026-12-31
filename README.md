@@ -27,7 +27,7 @@ Open http://localhost:3000. Design previews work without environment variables. 
 | `/preview/admin` | Organisation overview, draft event and setup checklist |
 | `/preview/design-system` | Tokens, buttons, controls, cards and feedback |
 | `/auth/sign-in` | Validated email/password staff sign-in |
-| `/staff` | Protected organisation membership and assigned-session summary |
+| `/staff` | Protected organisation membership, assigned-session summary and question downloads |
 
 Only the exact sample event/organisation resolves; other event links show the not-found screen. The route shape is suitable for a permanent event URL, but real event lookup and QR generation are not implemented yet. The attendee active-session screen and admin draft screen are separate design scenarios, not a shared live event state.
 

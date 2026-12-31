@@ -195,7 +195,7 @@ test("question time moves to the next lecture, and an unsent question moves only
     // 6. One tap sends it to the lecture the button names.
     await sendToNext.click();
     await expect(
-      attendee.getByText("Question sent. Only the moderators will see it.", {
+      attendee.getByText("Question sent. Only the event team will see it.", {
         exact: true,
       }),
     ).toBeVisible();

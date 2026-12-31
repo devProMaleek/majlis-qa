@@ -1,6 +1,6 @@
 # Current status
 
-Last updated 27 December 2026. This page describes what exists today. Historical milestone records stay in `.10x/` and `docs/review.md`. For the full assessment behind these notes, see the M0-001 repository audit in [PR #5](https://github.com/devProMaleek/majlis-qa/pull/5), which adds it as `docs/m0-001-repository-audit.md`. The risk IDs below (H1, M5 and so on) refer to that audit.
+Last updated 30 December 2026. This page describes what exists today. Historical milestone records stay in `.10x/` and `docs/review.md`. For the full assessment behind these notes, see the M0-001 repository audit in [PR #5](https://github.com/devProMaleek/majlis-qa/pull/5), which adds it as `docs/m0-001-repository-audit.md`. The risk IDs below (H1, M5 and so on) refer to that audit.
 
 ## Product requirements
 
@@ -11,7 +11,8 @@ Last updated 27 December 2026. This page describes what exists today. Historical
 | Area | State |
 | --- | --- |
 | Staff sign-in (`/auth/sign-in`), session refresh, sign-out | Real. Supabase Auth with email and password; public sign-up is off. |
-| Staff page (`/staff`) | Real. Lists the lectures the signed-in user can moderate (assigned lectures, or every lecture of an organisation they administer) with each one's status and a Moderate link, then their organisation memberships, all through RLS. |
+| Staff page (`/staff`) | Real. Lists the lectures the signed-in user can moderate (assigned lectures, or every lecture of an organisation they administer) with each one's status and a Moderate link, then a question download for each of their events, then their organisation memberships, all through RLS. |
+| Question downloads (on `/staff`) | Real. "Download questions (Excel)" gives one file for each event, with only the lectures the signed-in user can access: lecture, time, question and status. The database function `export_event_questions` decides what goes in and records each download in `question_exports`, without the questions. The migration was applied to staging and production on 31 December, before PR #22 was merged ([deployment.md](deployment.md), step 10). |
 | Database: organisations, memberships, events, lecture sessions, moderator assignments, questions | Real schema with grants and RLS on every table. Organisations and organisation admins can only be created with privileged SQL. An organisation admin can create and edit events and lecture sessions through the Data API (grants and RLS allow it, and the backend tests cover it), but there is no admin UI for it. |
 | Opening and closing a lecture session | Real, on the moderator screen. "Open questions" and "Close questions" (with a confirmation) call `set_session_status`, which allows organisation admins and the lecture's assigned moderators and keeps one open session per event. Each change is recorded in `session_activity`. Moderator access and the audit trail are applied to staging (14 December) and production (22 December). |
 | Question submission | Database functions (`submit_question`, `attendee_event_state`, `resolve_short_code`): rate limited, with safe retries. The attendee page and short addresses call them. They are applied to staging (14 December) and production (22 December). |
@@ -32,8 +33,8 @@ Last updated 27 December 2026. This page describes what exists today. Historical
 | Environment | What it is | Data |
 | --- | --- | --- |
 | Local | This app's isolated Supabase stack (`majlis-qa-foundation`, ports 54391–54394), started with `npm run backend:start`. See [backend-foundation.md](backend-foundation.md). | Generated review accounts and invented records |
-| Staging | Supabase project `majlis-qa-staging` (us-east-1, Free plan). Used by Vercel preview deployments and by `npm run test:backend:staging`. Has all seven migrations (14 December). See [staging-tests.md](staging-tests.md). | Invented test data only |
-| Production | Vercel project `majlis-qa` (https://majlis-qa.vercel.app, deployed from `main`, public since 23 December) and Supabase project `supabase-apricot-grass` (us-east-1, Free plan). Restored from its pause on 22 December, and has all seven migrations. See [deployment.md](deployment.md). | One organisation (Deen Communications, `dcl`), its first admin and one shared moderator account; KBC 2026 with nine lectures and 158 questions, to be deleted on or after 26 January 2027; and the temporary `kbc-rehearsal` event with two lectures and 11 questions, not yet deleted |
+| Staging | Supabase project `majlis-qa-staging` (us-east-1, Free plan). Used by Vercel preview deployments and by `npm run test:backend:staging`. Has all eight migrations (the last on 31 December). See [staging-tests.md](staging-tests.md). | Invented test data only |
+| Production | Vercel project `majlis-qa` (https://majlis-qa.vercel.app, deployed from `main`, public since 23 December) and Supabase project `supabase-apricot-grass` (us-east-1, Free plan). Restored from its pause on 22 December, and has all eight migrations (the last on 31 December). See [deployment.md](deployment.md). | One organisation (Deen Communications, `dcl`), its first admin and one shared moderator account; KBC 2026 with nine lectures and 158 questions, to be deleted on or after 26 January 2027; and the temporary `kbc-rehearsal` event with two lectures and 11 questions, not yet deleted |
 
 ## Completed milestones
 
@@ -50,17 +51,18 @@ Last updated 27 December 2026. This page describes what exists today. Historical
 | 22 December | Full-hall load test passed on staging; the five migrations applied to production | [kbc/load-test.md](kbc/load-test.md#results), [deployment.md](deployment.md) |
 | 23 December | Production opened to the public; rehearsal on production | [deployment.md](deployment.md), [kbc/results.md](kbc/results.md#how-it-was-set-up) |
 | 25 to 27 December | KBC 2026, the first live event | [kbc/results.md](kbc/results.md) |
+| 31 December | Question export migration applied to staging and production; the full backend suite passed against staging (PR #22) | [deployment.md](deployment.md), [staging-tests.md](staging-tests.md#results) |
 
 ## Tests and CI
 
 | Suite | Command | Where it runs |
 | --- | --- | --- |
-| Unit (96 tests) | `npm run test:unit` | Locally and in CI |
-| Backend (71 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
+| Unit (119 tests) | `npm run test:unit` | Locally and in CI |
+| Backend (82 tests against real PostgreSQL, Auth, Data API and Realtime) | `npm run test:backend` | Locally and in CI, against the isolated local stack |
 | Backend against hosted staging | `npm run test:backend:staging` | By hand only; needs staging credentials (see [staging-tests.md](staging-tests.md)) |
 | KBC load test (k6 attendees, and the time for questions to appear on the moderator screen) | `npm run load:attendee`, `npm run load:latency` | By hand only, on staging, never production; needs staging credentials and Docker (see [kbc/load-test.md](kbc/load-test.md)) |
 | KBC page timing (the attendee page on a slow connection) | `npm run load:page` | By hand only. It is five page loads from one browser, so it may point at production: at the rehearsal (hosted checkpoint H8) it times the rehearsal page there, which needs no bypass token (see [kbc/load-test.md](kbc/load-test.md)) |
-| Browser (304 runs: 70 tests at 4 Chromium viewport widths, plus the 23 attendee tests and the accessibility-check test on WebKit as an iPhone 13; a few tests run at one width only and skip the others). Axe checks WCAG 2.2 AA rules once fading controls have settled | `npm run test:e2e` | Locally and in CI |
+| Browser (383 runs: 86 tests at 4 Chromium viewport widths, plus the 25 attendee tests, the 13 download tests and the accessibility-check test on WebKit as an iPhone 13; some tests run at one width only and skip the others). Axe checks WCAG 2.2 AA rules once fading controls have settled | `npm run test:e2e` | Locally and in CI |
 | Lint, typecheck, production build | `npm run lint`, `npm run typecheck`, `npm run build` | Locally and in CI |
 
 **CI** (`.github/workflows/ci.yml`) runs on every pull request to `main`, in two jobs:

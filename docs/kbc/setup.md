@@ -529,6 +529,18 @@ select address_header, address_limit from private.submission_limits;
 
 KBC's questions are kept for 30 days after the event (PRD section 19) and deleted with this SQL on or after 26 January 2027 (Lagos time), unless the organisers ask otherwise. Deletion isn't automated yet. The event and its lectures stay; only what attendees sent and what moderators did with it goes.
 
+This can't delete the Excel files people have downloaded from the staff page. Anyone who needs to keep the questions should download them before that date, and everyone else should delete their copy. Download the full copy as the organisation admin: a moderator's file holds only the lectures assigned to them, which for the shared account is now just "Day 3: Questions and Answers" (46 of the 158 questions). The record of who downloaded them stays after the questions go, because it shows who may still have a copy; it holds no question text. This lists it:
+
+```sql
+select x.created_at, u.email, x.question_count
+from public.question_exports x
+join public.events e on e.id = x.event_id
+join public.organisations o on o.id = e.organisation_id
+left join auth.users u on u.id = x.actor_id
+where o.slug = 'dcl' and e.slug = 'kbc-2026'
+order by x.created_at;
+```
+
 First see what will go:
 
 ```sql

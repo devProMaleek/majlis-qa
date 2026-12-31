@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { loadStaffWorkspace, type ModeratedSession } from "@/lib/auth/access";
+import {
+  eventsOf,
+  loadStaffWorkspace,
+  type ModeratedSession,
+} from "@/lib/auth/access";
 import { SignOutForm } from "@/components/auth/sign-out-form";
 import { SessionStatusBadge } from "@/components/moderator/session-status-badge";
+import { DownloadQuestionsButton } from "@/components/staff/download-questions-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,6 +61,29 @@ function LectureCard({ lecture }: { lecture: ModeratedSession }) {
   );
 }
 
+function EventDownloadCard({
+  event,
+}: {
+  event: ReturnType<typeof eventsOf>[number];
+}) {
+  const nameId = `download-${event.id}`;
+  return (
+    <Card>
+      <CardHeader className="gap-3">
+        <CardTitle>
+          <h3 id={nameId} dir="auto">
+            {event.name}
+          </h3>
+        </CardTitle>
+        <CardDescription>
+          {event.lectures === 1 ? "1 lecture" : `${event.lectures} lectures`}
+        </CardDescription>
+        <DownloadQuestionsButton eventId={event.id} describedBy={nameId} />
+      </CardHeader>
+    </Card>
+  );
+}
+
 async function StaffWorkspace() {
   const workspace = await loadStaffWorkspace();
   return (
@@ -98,6 +126,28 @@ async function StaffWorkspace() {
               <p className="body-copy">You have no lectures to moderate yet.</p>
             )}
           </section>
+          {workspace.lectures.length ? (
+            <section
+              aria-labelledby="downloads-heading"
+              className="flex flex-col gap-3"
+            >
+              <h2 id="downloads-heading" className="section-title">
+                Download questions
+              </h2>
+              <p className="body-copy">
+                One Excel file for each event, with the questions from the
+                lectures above. Keep it within the event team, and delete it
+                when you no longer need it.
+              </p>
+              <ul className="flex flex-col gap-3">
+                {eventsOf(workspace.lectures).map((event) => (
+                  <li key={event.id}>
+                    <EventDownloadCard event={event} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <section
             aria-labelledby="organisations-heading"
             className="flex flex-col gap-3"

@@ -40,7 +40,7 @@ npm run backend:seed:staging   # optional: provision the review accounts and sam
 npm run test:backend:staging
 ```
 
-A full run takes about 5 to 6 minutes from a high-latency connection, because each database test opens its own TLS connection to the pooler, and longer if the network is unstable. Network failures (`ECONNRESET`, `ENOTFOUND`, `EADDRNOTAVAIL`, "Connection terminated unexpectedly") are not test failures. Check for leftover fixtures (below), then rerun the affected file on a stable connection, for example `node --env-file=.env.staging.local --import tsx --test tests/backend/database.test.ts`.
+A full run takes about 12 minutes from a high-latency connection, because each database test opens its own TLS connection to the pooler, and longer if the network is unstable. Network failures (`ECONNRESET`, `ENOTFOUND`, `EADDRNOTAVAIL`, "Connection terminated unexpectedly") are not test failures. Check for leftover fixtures (below), then rerun the affected file on a stable connection, for example `node --env-file=.env.staging.local --import tsx --test tests/backend/database.test.ts`.
 
 The suite creates invented organisations, events, sessions, questions and `@majlis.example.test` / `@example.test` accounts on staging. The API tests leave the five review accounts and their sample records in place for later runs. They also join private Realtime channels, and the moderator test briefly closes the review session `a4000000-0000-4000-8000-000000000001` and reopens it. If a run stops in between, that session stays closed and later API tests fail; reopen it as the database owner with `update public.lecture_sessions set status='open' where id='a4000000-0000-4000-8000-000000000001';`. Staging is connected only to Vercel preview builds, so those accounts can also sign in on previews.
 
@@ -67,6 +67,18 @@ where id in (
 
 These IDs belong only to the database-test fixtures; the review accounts and organisations that the API tests and `backend:seed:staging` keep use other IDs.
 
+### Known failures on staging
+
+- **Just after staging is restored from a pause**, the live updates test ("question signals reach only staff who can access the lecture and carry no text") can fail with `CHANNEL_ERROR`. Wait a minute, then rerun `api.test.ts`.
+- **After a load test**, "deletes attempt rows once they are older than the rate-limit window" fails if 99 or more old rows are left in `private.submission_attempts`. A load test can leave about 500, and each question sent deletes at most 100. Running the tests again may not clear enough: `api.test.ts` sends only one question, and `submission.test.ts` rolls back its own clean-up. Delete the old rows in the staging SQL Editor (check the project name first, as above), then rerun `submission.test.ts`:
+
+  ```sql
+  -- Only rows past the 5-minute rate-limit window, which the app no longer uses.
+  delete from private.submission_attempts where accepted_at < now() - interval '5 minutes';
+  ```
+
 ## Results
+
+31 December 2026, against `majlis-qa-staging` with all eight migrations: all 82 backend tests passed, 80 on the first run and the other two on a second. The two were the ones described [above](#known-failures-on-staging): staging had just been restored, and 101 old rate-limit rows were still there from the load test of 22 December, few enough for a rerun of `api.test.ts` to clear. Afterwards staging held no leftover database-test fixtures.
 
 30 November 2026, against `majlis-qa-staging`: every one of the 30 backend tests passed. The first full run passed 29 of 30; the concurrency test hit a TLS connection reset and then passed in three later runs. Later full runs failed only on local network errors, never on an assertion. Afterwards staging held no leftover database-test fixtures, no transactions left open, and only the two seeded review organisations.

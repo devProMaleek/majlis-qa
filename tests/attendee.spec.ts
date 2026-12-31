@@ -63,7 +63,7 @@ async function sendQuestion(page: Page, body: string) {
   await page.getByRole("button", { name: "Send question" }).click();
 }
 
-const sentMessage = "Question sent. Only the moderators will see it.";
+const sentMessage = "Question sent. Only the event team will see it.";
 // After a lost reply the phone cannot know whether the question was stored.
 const unconfirmedMessage =
   "We couldn't confirm that your question was sent. It's saved on this device. Tap Try again to check.";
@@ -91,7 +91,7 @@ test("shows the open lecture and sends a question only after it is stored", asyn
   ).toBeVisible();
   await expect(
     page.getByText(
-      "Anonymous. Only the moderators see your question. No account needed.",
+      "Anonymous. Only the event team sees your question. No account needed.",
     ),
   ).toBeVisible();
   await expectNoAxeViolations(page);

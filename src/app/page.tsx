@@ -17,8 +17,8 @@ export default function HomePage() {
             Scan the QR code at your event to ask a question.
           </p>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Questions are anonymous, and only the event&apos;s moderators see
-            them. No account needed.
+            Questions are anonymous, and only the event team sees them. No
+            account needed.
           </p>
           <Button asChild variant="outline">
             <Link href="/auth/sign-in">Staff sign in</Link>
