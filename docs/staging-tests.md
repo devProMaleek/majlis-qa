@@ -67,13 +67,18 @@ where id in (
 
 These IDs belong only to the database-test fixtures; the review accounts and organisations that the API tests and `backend:seed:staging` keep use other IDs.
 
-### Failures that a second run clears
+### Known failures on staging
 
 - **Just after staging is restored from a pause**, the live updates test ("question signals reach only staff who can access the lecture and carry no text") can fail with `CHANNEL_ERROR`. Wait a minute, then rerun `api.test.ts`.
-- **After a load test**, "deletes attempt rows once they are older than the rate-limit window" fails if about 100 or more old rows are left in `private.submission_attempts`, because each question sent deletes at most 100 of them. Rerun `api.test.ts`, which sends questions and so clears them, then `submission.test.ts`.
+- **After a load test**, "deletes attempt rows once they are older than the rate-limit window" fails if 99 or more old rows are left in `private.submission_attempts`. A load test can leave about 500, and each question sent deletes at most 100. Running the tests again may not clear enough: `api.test.ts` sends only one question, and `submission.test.ts` rolls back its own clean-up. Delete the old rows in the staging SQL Editor (check the project name first, as above), then rerun `submission.test.ts`:
+
+  ```sql
+  -- Only rows past the 5-minute rate-limit window, which the app no longer uses.
+  delete from private.submission_attempts where accepted_at < now() - interval '5 minutes';
+  ```
 
 ## Results
 
-31 December 2026, against `majlis-qa-staging` with all eight migrations: all 82 backend tests passed, 80 on the first run and the other two on a second. The two were the ones described [above](#failures-that-a-second-run-clears): staging had just been restored, and the load test of 22 December had left 101 old rate-limit rows. Afterwards staging held no leftover database-test fixtures.
+31 December 2026, against `majlis-qa-staging` with all eight migrations: all 82 backend tests passed, 80 on the first run and the other two on a second. The two were the ones described [above](#known-failures-on-staging): staging had just been restored, and 101 old rate-limit rows were still there from the load test of 22 December, few enough for a rerun of `api.test.ts` to clear. Afterwards staging held no leftover database-test fixtures.
 
 30 November 2026, against `majlis-qa-staging`: every one of the 30 backend tests passed. The first full run passed 29 of 30; the concurrency test hit a TLS connection reset and then passed in three later runs. Later full runs failed only on local network errors, never on an assertion. Afterwards staging held no leftover database-test fixtures, no transactions left open, and only the two seeded review organisations.
