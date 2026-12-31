@@ -14,7 +14,7 @@ Updated 16 December 2026 in a full refresh against the code, migrations and test
 
 Updated 27 December 2026 after KBC 2026 ([results](kbc/results.md)): the summary, BR-004, FR-QST-001, load, M3 to M7, AC-004 to AC-009 and AC-012 to AC-014. The other rows were not checked again.
 
-Updated 30 December 2026 for question downloads: FR-MOD-016, AC-019, the two staff roles, the data model, the security row and AC-015. The migration is not yet applied to staging or production.
+Updated 30 December 2026 for question downloads: FR-MOD-016, AC-019, the two staff roles, the data model, the security row and AC-015. The migration was applied to staging and production on 31 December 2026.
 
 ## Summary
 
@@ -103,7 +103,7 @@ Updated 30 December 2026 for question downloads: FR-MOD-016, AC-019, the two sta
 | FR-MOD-005, FR-MOD-007 to FR-MOD-010 Select, answer, dismiss, restore, reopen | Met | The screen offers only the section 9 actions for each status, with the section 9 names, and `transition_question` enforces the same table (`moderator.spec.ts`, `moderation.test.ts`). |
 | FR-MOD-014 No silent overwrites | Met | Each action sends the revision the moderator saw; a stale one is refused, the list is refreshed and the screen says another moderator changed the question (`moderator.spec.ts`, `concurrency.test.ts`). |
 | FR-MOD-015 Audit trail | Met | Each status change is recorded in `question_activity` (`moderation.test.ts`). |
-| FR-MOD-016 Download questions | Met locally | The staff page gives one Excel file for each event. `export_event_questions` limits it to the lectures the caller can access and records each download in `question_exports` (`export.test.ts`, `export.spec.ts`). Not yet on staging or production. |
+| FR-MOD-016 Download questions | Met | The staff page gives one Excel file for each event. `export_event_questions` limits it to the lectures the caller can access and records each download in `question_exports` (`export.test.ts`, `export.spec.ts`). |
 
 ## Roles and permissions (section 11)
 
@@ -170,7 +170,7 @@ Matches the PRD: Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, Supaba
 | AC-016 Loading, empty, error, unavailable and offline states | Partly: the attendee page and moderator screen have loading, empty or closed, error and offline states. Browser tests cover the attendee page's closed, not-found, offline, unsent, rate-limited and lecture-check-failed states (`attendee.spec.ts`) and the moderator screen's offline and failed-refresh states (`moderator.spec.ts`). The admin screens are still previews |
 | AC-017 Backend rate limiting | Partly: the database enforces 3 questions per 5 minutes per device ID, including from parallel requests (`submission.test.ts`, `concurrency.test.ts`). The ID comes from the caller, so a script that sends a new one with each question is not limited, and the per-address limit is off until a trusted address header is configured (see FR-QST-014) |
 | AC-018 Security, accessibility and operational readiness checks | Not met (checks not yet agreed) |
-| AC-019 A download holds every question the staff member can access, and no others | Met locally (`export.test.ts` for access, `api.test.ts` for more than 1,000 questions, `export.spec.ts` for the file itself) |
+| AC-019 A download holds every question the staff member can access, and no others | Met (`export.test.ts` for access, `api.test.ts` for more than 1,000 questions, `export.spec.ts` for the file itself) |
 
 ## KBC pilot deviations (PRD section 21)
 
